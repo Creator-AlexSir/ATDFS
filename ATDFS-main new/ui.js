@@ -9,5 +9,8 @@ export function Navigation() {
     document.querySelector("#" + targetID)?.classList.remove("hidden");
     document.querySelector(".nav-item.active")?.classList.remove("active");
     clickedButton.classList.add("active");
+
+    // график перерисовываем, когда его вкладка снова видима
+    document.dispatchEvent(new CustomEvent("chart:relayout"));
   });
 }

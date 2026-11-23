@@ -1,3 +1,5 @@
+import { getPrices, addPrice } from "./api.js";
+
 // Базовая логика цены: спрос выше 80% вместимости — +10%,
 // ниже 50% — −10%, иначе базовая цена. Результат зажат в границы.
 export function calculateRecommendedPrice(
@@ -20,48 +22,32 @@ export function calculateRecommendedPrice(
   return Math.min(Math.max(price, minPrice), maxPrice);
 }
 
-// ==================== ИСТОРИЯ ЦЕН (localStorage) =============
-const HISTORY_KEY = "ATDFS_PRICE_HISTORY";
-const HISTORY_LIMIT = 100;
-
+// ==================== ИСТОРИЯ ЦЕН (PostgreSQL) ================
 export const PRICE_STATUS_LABELS = {
   recommended: "Рекомендована",
-  corrected: "Скорректирована",
+  corrected: "Скорректирована вручную",
   approved: "Утверждена",
 };
 
 export function getPriceHistory() {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
-  } catch (e) {
-    return [];
-  }
+  return getPrices();
 }
 
 export function getLastPrice() {
-  const list = getPriceHistory();
+  const list = getPrices();
   return list.length ? list[0].price : null;
 }
 
 // Запись: { price, date, flight, comment, status }
-export function savePriceEntry(price, options = {}) {
+export async function savePriceEntry(price, options = {}) {
   const entry = {
     price: Number(price),
-    date: new Date().toLocaleString("ru-RU"),
     flight: options.flight || "",
     comment: options.comment || "ручная корректировка",
     status: options.status || "corrected",
   };
 
-  const list = [entry, ...getPriceHistory()].slice(0, HISTORY_LIMIT);
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-  } catch (e) {
-    console.warn("Не удалось сохранить историю цен:", e);
-  }
-
+  const saved = await addPrice(entry);
   document.dispatchEvent(new CustomEvent("pricehistory:changed"));
-  return entry;
+  return saved;
 }

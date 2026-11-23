@@ -11,40 +11,17 @@ export function getNormalRandom() {
 export function convertToRawFormula(displayFormula) {
   const decodeSubscript = (subscript) => {
     const map = {
-      "₀": "0",
-      "₁": "1",
-      "₂": "2",
-      "₃": "3",
-      "₄": "4",
-      "₅": "5",
-      "₆": "6",
-      "₇": "7",
-      "₈": "8",
-      "₉": "9",
+      "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4",
+      "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9",
     };
-    return subscript
-      .split("")
-      .map((ch) => map[ch] || ch)
-      .join("");
+    return subscript.split("").map((ch) => map[ch] || ch).join("");
   };
   const decodeSuperscript = (sup) => {
     const map = {
-      "⁰": "0",
-      "¹": "1",
-      "²": "2",
-      "³": "3",
-      "⁴": "4",
-      "⁵": "5",
-      "⁶": "6",
-      "⁷": "7",
-      "⁸": "8",
-      "⁹": "9",
-      ⁿ: "n",
+      "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4",
+      "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", ⁿ: "n",
     };
-    return sup
-      .split("")
-      .map((ch) => map[ch] || ch)
-      .join("");
+    return sup.split("").map((ch) => map[ch] || ch).join("");
   };
 
   let result = displayFormula;
@@ -90,9 +67,6 @@ export function formulaToJS(expr) {
 }
 
 // ==================== ВЫЧИСЛЕНИЯ И МОДЕЛИРОВАНИЕ ============
-// formulaRaw — строка формулы, coeffIndices — массив индексов [0,1,...],
-// coeffs — объект { a0: 1, a1: 0.5 }, length — число точек,
-// wtMultiplier — множитель шума, x0 — значение до начала ряда
 export function calculateModel(
   formulaRaw,
   coeffIndices,
@@ -163,8 +137,7 @@ export function solveLinear(A, b) {
   return res;
 }
 
-// yData — массив чисел. Возвращает объект { a0: ..., a1: ... }
-// или null, если данных мало / матрица вырождена.
+// yData — массив чисел. Возвращает { a0: ..., a1: ... } или null.
 export function estimateCoefficientsFromData(formulaRaw, coeffIndices, yData) {
   if (!formulaRaw || !coeffIndices || coeffIndices.length === 0) return null;
 
@@ -225,4 +198,22 @@ export function estimateCoefficientsFromData(formulaRaw, coeffIndices, yData) {
     estimatedCoeffs[`a${coeffIndices[i]}`] = solution[i];
   }
   return estimatedCoeffs;
+}
+
+// MAPE — средняя абсолютная ошибка в процентах (точность модели).
+export function calculateMape(actual, fitted) {
+  if (!Array.isArray(actual) || !Array.isArray(fitted)) return null;
+
+  let sum = 0;
+  let count = 0;
+
+  for (let i = 0; i < actual.length; i++) {
+    const fact = Number(actual[i]);
+    const model = Number(fitted[i]);
+    if (!isFinite(fact) || !isFinite(model) || fact === 0) continue;
+    sum += Math.abs((fact - model) / fact);
+    count++;
+  }
+
+  return count ? (sum / count) * 100 : null;
 }

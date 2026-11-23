@@ -53,13 +53,14 @@ textarea {
   padding: 24px 32px;
   gap: 20px;
   background-color: #f3f5fa;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  margin-bottom: 10px;
 }
 
 .page-header h1 {
@@ -99,17 +100,24 @@ textarea {
   box-shadow: none;
 }
 
+.input-with-btn {
+  display: flex;
+  gap: 8px;
+}
+.input-with-btn .form-input {
+  flex: 1;
+}
+
 /* --- Карточки --- */
 .card {
   background: #fff;
   border-radius: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   border: 1px solid #e2e8f0;
-  overflow: hidden;
 }
 
 .card-header {
-  padding: 16px 20px;
+  padding: 10px 20px;
   border-bottom: 1px solid #e2e8f0;
   display: flex;
   justify-content: space-between;
@@ -315,18 +323,29 @@ textarea {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* --- 2. Дашборд --- */
+/* --- 2. Аналитика --- */
 
-.dashboard-grid {
+.analytics-grid {
   display: grid;
-  grid-template-columns: 1fr 380px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   gap: 20px;
   align-items: start;
 }
 
+/* Чтобы канвас графика не раздвигал колонку и страницу */
+.analytics-grid > * {
+  min-width: 0;
+}
+
 /* График */
+#graph {
+  height: 500px;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .chart-area {
-  height: 400px;
+  height: 430px;
   width: 100%;
   position: relative;
   display: flex;
@@ -365,6 +384,10 @@ textarea {
 }
 
 /* Параметры модели */
+#param {
+  height: 500px;
+}
+
 .form-group {
   margin-bottom: 16px;
 }
@@ -409,7 +432,7 @@ textarea {
   display: block;
 }
 
-/* Таблица */
+/* Таблица результатов */
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -417,7 +440,8 @@ textarea {
 .data-table td {
   padding: 8px 0;
   border-bottom: 1px solid #f1f5f9;
-  font-size: 13px;
+  font-size: 16px;
+  color: #475569;
 }
 .data-table tr:last-child td {
   border-bottom: none;
@@ -431,22 +455,267 @@ textarea {
   color: #10b981;
 }
 
-@media (max-width: 1200px) {
-  .dashboard-grid {
-    grid-template-columns: 1fr;
-  }
+/* Цена */
+.price-info {
+  background: #f8fafc;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  text-align: center;
+}
+.price-info .label {
+  font-size: 12px;
+  color: #64748b;
+}
+.price-value {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--navy-800);
+  margin: 3px 0;
+}
+.price-status {
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.status-rec {
+  background: #d1fae5;
+  color: #047857;
 }
 
-/* Подсказка на графике (plothover) */
-#chart-tooltip {
-  position: absolute;
+/* --- 3. Рейсы --- */
+
+.flights-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+
+.flights-table td {
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 16px;
+  color: #2c2f33;
+  padding: 8px 0;
+}
+
+.flights-table tr:last-child td {
+  border-bottom: none;
+}
+
+.flights-table thead th {
+  font-size: 16px;
+  border-bottom: 1px solid #f1f5f9;
+  position: sticky;
+  top: 0;
+  background-color: #ffffff;
+  box-shadow: inset 0 -1px 0 #f1f5f9;
+  z-index: 2;
+  padding: 0 0 10px 0;
+}
+
+.flights-table td:last-child,
+.flights-table th:last-child {
+  text-align: right;
+  padding-right: 50px;
+}
+
+#flights-card {
+  width: 100%;
+}
+.scroll {
+  max-height: 600px;
+  overflow: auto;
+  padding: 0 0 5px 0;
+}
+/* --- 4. Отчеты --- */
+.reports-grid {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+/* --- 5. Журнал действий --- */
+
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+
+.history-table td {
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 16px;
+  color: #2c2f33;
+  padding: 8px 0;
+}
+
+.history-table tr:last-child td {
+  border-bottom: none;
+}
+
+.history-table thead th {
+  font-size: 16px;
+  border-bottom: 1px solid #f1f5f9;
+  position: sticky;
+  top: 0;
+  background-color: #ffffff;
+  box-shadow: inset 0 -1px 0 #f1f5f9;
+  z-index: 2;
+  padding: 0 0 10px 0;
+}
+
+.scroll {
+  max-height: 600px;
+  overflow: auto;
+  padding: 0 0 5px 0;
+}
+
+/* --- 6. Справка --- */
+
+.help-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+/* Оглавление */
+.help-toc .card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+}
+
+.help-link {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #475569;
+  font-size: 14px;
+  text-decoration: none;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.help-link:hover {
+  background: #f1f5f9;
+  color: var(--navy-800);
+}
+
+/* Контент */
+.help-content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.help-text p {
+  margin-bottom: 10px;
+  color: #475569;
+  font-size: 14px;
+}
+
+.help-text p:last-child {
+  margin-bottom: 0;
+}
+
+.help-text ul,
+.help-text ol {
+  margin: 0 0 10px 20px;
+  color: #475569;
+  font-size: 14px;
+}
+
+.help-text li {
+  margin-bottom: 4px;
+}
+
+.help-text code {
+  background: #f1f5f9;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 13px;
+  color: var(--navy-800);
+}
+
+/* Таблица ролей */
+.help-table th {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  padding: 8px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.help-table td {
+  text-align: left;
+  font-size: 14px;
+  padding: 10px 0;
+  vertical-align: top;
+}
+
+/* FAQ */
+.faq-item {
+  border-bottom: 1px solid #f1f5f9;
+  padding: 12px 0;
+}
+
+.faq-item:first-child {
+  padding-top: 0;
+}
+
+.faq-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.faq-item summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--navy-800);
+  font-size: 14px;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.faq-item summary::-webkit-details-marker {
   display: none;
-  padding: 6px 10px;
-  background: #1e293b;
-  color: #fff;
-  font-size: 11px;
-  line-height: 1.4;
-  border-radius: 6px;
-  pointer-events: none;
-  z-index: 20;
+}
+
+.faq-item summary::after {
+  content: "\f078";
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+  font-size: 12px;
+  color: #94a3b8;
+  transition: transform 0.2s;
+}
+
+.faq-item[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.faq-item p {
+  margin-top: 8px;
+  color: #475569;
+  font-size: 14px;
+}
+
+/* Адаптив */
+@media (max-width: 900px) {
+  .help-grid {
+    grid-template-columns: 1fr;
+  }
+  .help-toc {
+    display: none; /* на узких экранах оглавление не нужно */
+  }
 }

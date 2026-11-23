@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Система прогнозирования спроса на авиабилеты</title>
+    <link href="style.css" rel="stylesheet" />
+    <link rel="icon" href="images/favicon.ico" />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
+    />
+  </head>
+  <body>
+    <main class="app-container">
+      <!-- ============ 1. Боковое меню ============ -->
+      <aside class="sidebar" id="sidebar">
+        <div class="logo">
+          <img src="images/logo.svg" alt="Логотип" id="logo-icon" />
+          <div>
+            <div class="logo-title">СПСА</div>
+            <div class="logo-sub">
+              Система прогнозирования спроса на авиабилеты
+            </div>
+          </div>
+        </div>
+
+        <nav class="nav-menu">
+          <div class="nav-label">Аналитика</div>
+          <button type="button" class="nav-item active" data-tab="analytics">
+            <span class="nav-icon"><i class="fa-solid fa-chart-line"></i></span
+            ><span>Аналитика</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="flights">
+            <span class="nav-icon"><i class="fa-solid fa-plane"></i></span
+            ><span>Рейсы</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="reports">
+            <span class="nav-icon"><i class="fa-solid fa-file-lines"></i></span
+            ><span>Отчёты</span>
+          </button>
+          <div class="nav-label">Администрирование</div>
+          <button type="button" class="nav-item" data-tab="journal">
+            <span class="nav-icon"><i class="fa-solid fa-book-open"></i></span
+            ><span>Журнал действий</span>
+          </button>
+        </nav>
+        <button type="button" class="nav-item" id="reference" data-tab="help">
+          <span class="nav-icon"
+            ><i class="fa-solid fa-circle-question"></i></span
+          ><span>Справка</span>
+        </button>
+
+        <div class="user-profile">
+          <div class="user-card">
+            <div class="avatar" id="user-avatar">А</div>
+            <div>
+              <span class="user-name" id="user-name">Аналитик</span>
+              <span class="user-role" id="user-role">Отдел продаж</span>
+            </div>
+          </div>
+          <select
+            class="role-select"
+            id="role-select"
+            title="Смена роли (демонстрация разграничения доступа)"
+          >
+            <option value="analyst">Роль: Аналитик</option>
+            <option value="head">Роль: Руководитель отдела продаж</option>
+            <option value="manager">Роль: Менеджер по продажам</option>
+          </select>
+        </div>
+      </aside>
+      <!-- ============ 2. Аналитика ============ -->
+      <div class="tab-content" id="analytics">
+        <!-- Шапка -->
+        <header class="page-header">
+          <div>
+            <h1>Аналитика</h1>
+            <p class="subtitle">
+              Прогноз спроса и рекомендации по ценообразованию
+            </p>
+          </div>
+          <button type="button" class="just-button" id="load-from-db">
+            <i class="fa-solid fa-file-import"></i> Загрузить данные рейса
+          </button>
+        </header>
+
+        <div class="analytics-grid">
+          <!-- График -->
+          <section class="card" id="graph">
+            <div class="card-header">
+              <h2>История и прогноз спроса</h2>
+              <div class="chart-legend">
+                <span class="legend-item"
+                  ><i class="dot history"></i> История</span
+                >
+                <span class="legend-item"
+                  ><i class="dot forecast"></i> Прогноз</span
+                >
+              </div>
+            </div>
+            <div class="card-body flush">
+              <div id="plot-container" class="chart-area">
+                <div class="chart-placeholder">
+                  <p>Введите данные и нажмите «Построить прогноз»</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Параметры модели -->
+          <section class="card" id="param">
+            <div class="card-header">
+              <h2>Параметры прогноза</h2>
+            </div>
+            <div class="card-body">
+              <div class="form-group">
+                <label>Выбор рейса</label>
+                <select class="form-input">
+                  <option>SU-123 (Москва — СПб)</option>
+                  <option>SU-456 (Москва — Сочи)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>История продаж (ряд)</label>
+                <textarea
+                  class="form-input mono"
+                  rows="2"
+                  placeholder="Запишите числа через пробел"
+                ></textarea>
+                <span class="hint"
+                  >Числа записываются через пробел. Символ «*» — рейс был
+                  распродан.</span
+                >
+              </div>
+
+              <div class="form-group">
+                <label>Формула модели</label>
+                <select class="form-input mono">
+                  <option>x[t] = a0 + a1*t (Линейный тренд)</option>
+                  <option>x[t] = a0 + a1*t + a2*t^2 (Полином)</option>
+                </select>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Горизонт (N)</label>
+                  <input type="number" class="form-input" value="10" min="1" />
+                </div>
+                <div class="form-group">
+                  <label>Вместимость</label>
+                  <input type="number" class="form-input" value="150" />
+                </div>
+              </div>
+
+              <button type="button" class="card-button">
+                <i class="fa-solid fa-calculator"></i> Построить прогноз
+              </button>
+            </div>
+          </section>
+
+          <!-- Результаты -->
+          <section class="card">
+            <div class="card-header">
+              <h2>Результаты расчета</h2>
+            </div>
+            <div class="card-body">
+              <table class="data-table">
+                <tbody id="results-body">
+                  <tr>
+                    <td>Коэффициент α₀</td>
+                    <td class="num">2.0000</td>
+                  </tr>
+                  <tr>
+                    <td>Коэффициент α₁</td>
+                    <td class="num">3.0000</td>
+                  </tr>
+                  <tr>
+                    <td>MAPE (точность)</td>
+                    <td class="num text-success">4.2% (норма ≤ 10%)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Цена -->
+          <section class="card">
+            <div class="card-header">
+              <h2>Рекомендация цены</h2>
+            </div>
+            <div class="card-body">
+              <div class="price-info">
+                <span class="label">Рекомендованная цена</span>
+                <div class="price-value" id="price-value">12 500 ₽</div>
+                <span class="price-status status-rec" id="price-status"
+                  >Спрос высокий (85%) — повышение</span
+                >
+              </div>
+              <div class="form-group" style="margin-top: 16px">
+                <label>Скорректировать вручную</label>
+                <div class="input-with-btn">
+                  <input
+                    type="number"
+                    class="form-input"
+                    id="manual-price"
+                    placeholder="12500"
+                  />
+                  <button type="button" class="card-button" id="save-price">
+                    Сохранить
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ============ 3. Рейсы ============ -->
+      <div class="tab-content hidden" id="flights">
+        <!-- Шапка -->
+        <header class="page-header">
+          <div>
+            <h1>Рейсы</h1>
+            <p class="subtitle">Данные о рейсах</p>
+          </div>
+        </header>
+        <!-- Таблица рейсов -->
+        <section class="card" id="flights-card">
+          <div class="card-header">
+            <h2>Таблица рейсов</h2>
+          </div>
+          <div class="card-body">
+            <div class="scroll">
+              <table class="flights-table">
+                <thead>
+                  <tr>
+                    <th>Номер рейса</th>
+                    <th>Маршрут</th>
+                    <th>Дата и время вылета</th>
+                    <th>Вместимость</th>
+                  </tr>
+                </thead>
+                <tbody id="flights-body">
+                  <tr>
+                    <td>SU-1573</td>
+                    <td>Москва — Санкт-Петербург</td>
+                    <td>15.03.2025, 08:40</td>
+                    <td>158</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1326</td>
+                    <td>Москва — Сочи</td>
+                    <td>15.03.2025, 10:15</td>
+                    <td>180</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1402</td>
+                    <td>Москва — Казань</td>
+                    <td>15.03.2025, 12:05</td>
+                    <td>164</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1188</td>
+                    <td>Санкт-Петербург — Москва</td>
+                    <td>15.03.2025, 13:30</td>
+                    <td>158</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1701</td>
+                    <td>Москва — Екатеринбург</td>
+                    <td>15.03.2025, 15:50</td>
+                    <td>176</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1245</td>
+                    <td>Москва — Новосибирск</td>
+                    <td>15.03.2025, 18:20</td>
+                    <td>186</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1610</td>
+                    <td>Москва — Калининград</td>
+                    <td>15.03.2025, 19:45</td>
+                    <td>132</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1458</td>
+                    <td>Москва — Краснодар</td>
+                    <td>16.03.2025, 06:55</td>
+                    <td>164</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1093</td>
+                    <td>Москва — Мурманск</td>
+                    <td>16.03.2025, 08:10</td>
+                    <td>120</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1732</td>
+                    <td>Москва — Владивосток</td>
+                    <td>16.03.2025, 11:35</td>
+                    <td>204</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1367</td>
+                    <td>Москва — Иркутск</td>
+                    <td>16.03.2025, 14:00</td>
+                    <td>176</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1511</td>
+                    <td>Москва — Уфа</td>
+                    <td>16.03.2025, 16:25</td>
+                    <td>158</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1289</td>
+                    <td>Москва — Самара</td>
+                    <td>16.03.2025, 17:40</td>
+                    <td>164</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1644</td>
+                    <td>Санкт-Петербург — Сочи</td>
+                    <td>16.03.2025, 19:15</td>
+                    <td>180</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1198</td>
+                    <td>Москва — Ростов-на-Дону</td>
+                    <td>17.03.2025, 07:00</td>
+                    <td>158</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1475</td>
+                    <td>Москва — Волгоград</td>
+                    <td>17.03.2025, 09:30</td>
+                    <td>132</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1573</td>
+                    <td>Москва — Санкт-Петербург</td>
+                    <td>17.03.2025, 12:40</td>
+                    <td>158</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1326</td>
+                    <td>Москва — Сочи</td>
+                    <td>17.03.2025, 14:15</td>
+                    <td>180</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1701</td>
+                    <td>Москва — Екатеринбург</td>
+                    <td>17.03.2025, 16:50</td>
+                    <td>176</td>
+                  </tr>
+                  <tr>
+                    <td>SU-1245</td>
+                    <td>Москва — Новосибирск</td>
+                    <td>17.03.2025, 18:20</td>
+                    <td>186</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ============ 4. Отчеты ============ -->
+      <div class="tab-content hidden" id="reports">
+        <header class="page-header">
+          <div>
+            <h1>Отчёты</h1>
+            <p class="subtitle">
+              Выгрузка результатов прогнозирования и корректировки цен
+            </p>
+          </div>
+        </header>
+
+        <div class="reports-grid">
+          <!-- Форма -->
+          <section class="card">
+            <div class="card-header">
+              <h2>Параметры отчёта</h2>
+            </div>
+            <div class="card-body">
+              <div class="form-group">
+                <label>Тип отчёта</label>
+                <select class="form-input" id="report-type">
+                  <option value="forecast">Прогноз спроса по рейсам</option>
+                  <option value="prices">Рекомендации по ценам</option>
+                  <option value="journal">Журнал изменения цен</option>
+                  <option value="summary">Сводный отчёт по продажам</option>
+                </select>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Период с</label>
+                  <input
+                    type="date"
+                    class="form-input"
+                    id="report-from"
+                    value="2025-03-01"
+                  />
+                </div>
+                <div class="form-group">
+                  <label>По</label>
+                  <input
+                    type="date"
+                    class="form-input"
+                    id="report-to"
+                    value="2025-03-17"
+                  />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>Рейс</label>
+                <select class="form-input" id="report-flight">
+                  <option value="">Все рейсы</option>
+                  <option>SU-1573</option>
+                  <option>SU-1326</option>
+                  <option>SU-1402</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>Формат файла</label>
+                <select class="form-input" id="report-format">
+                  <option value="csv">CSV (Excel)</option>
+                  <option value="xlsx" disabled>XLSX (скоро)</option>
+                  <option value="pdf" disabled>PDF (скоро)</option>
+                </select>
+              </div>
+
+              <button type="button" class="card-button" id="download-report">
+                <i class="fa-solid fa-file-arrow-down"></i> Сформировать и
+                скачать
+              </button>
+            </div>
+          </section>
+
+          <!-- Предпросмотр -->
+          <section class="card">
+            <div class="card-header">
+              <h2>Предпросмотр</h2>
+              <span class="hint" id="report-rows-count"></span>
+            </div>
+            <div class="card-body">
+              <div class="scroll">
+                <table class="data-table" id="report-preview">
+                  <thead>
+                    <tr>
+                      <th>Дата</th>
+                      <th>Рейс</th>
+                      <th>Показатель</th>
+                      <th>Значение</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ============ 5. Журнал действий ============ -->
+      <div class="tab-content hidden" id="journal">
+        <!-- Шапка -->
+        <header class="page-header">
+          <div>
+            <h1>Журнал действий</h1>
+            <p class="subtitle">История изменения цен</p>
+          </div>
+        </header>
+        <!-- Таблица действий -->
+        <section class="card">
+          <div class="card-header">
+            <h2>Изменения цен</h2>
+          </div>
+          <div class="card-body">
+            <div class="scroll">
+              <table class="history-table">
+                <thead>
+                  <tr>
+                    <th>Дата</th>
+                    <th>Рейс</th>
+                    <th>Цена</th>
+                    <th>Статус</th>
+                    <th>Основание</th>
+                  </tr>
+                </thead>
+                <tbody id="journal-body">
+                  <tr>
+                    <td>15.03.2025, 09:12</td>
+                    <td>SU-1573</td>
+                    <td>12 500 ₽</td>
+                    <td>Повышена</td>
+                    <td>Прогноз спроса 85%, MAPE 4.2%</td>
+                  </tr>
+                  <tr>
+                    <td>15.03.2025, 10:40</td>
+                    <td>SU-1326</td>
+                    <td>11 800 ₽</td>
+                    <td>Повышена</td>
+                    <td>Прогноз спроса 78%, MAPE 5.1%</td>
+                  </tr>
+                  <tr>
+                    <td>15.03.2025, 12:05</td>
+                    <td>SU-1402</td>
+                    <td>9 200 ₽</td>
+                    <td>Понижена</td>
+                    <td>Прогноз спроса 42%, MAPE 6.3%</td>
+                  </tr>
+                  <tr>
+                    <td>15.03.2025, 13:30</td>
+                    <td>SU-1188</td>
+                    <td>10 500 ₽</td>
+                    <td>Без изменений</td>
+                    <td>Спрос в норме (60%), MAPE 3.8%</td>
+                  </tr>
+                  <tr>
+                    <td>15.03.2025, 15:50</td>
+                    <td>SU-1701</td>
+                    <td>14 300 ₽</td>
+                    <td>Скорректирована вручную</td>
+                    <td>Аналитик: сезонный пик, решение руководителя</td>
+                  </tr>
+                  <tr>
+                    <td>15.03.2025, 18:20</td>
+                    <td>SU-1245</td>
+                    <td>13 100 ₽</td>
+                    <td>Повышена</td>
+                    <td>Прогноз спроса 82%, MAPE 4.7%</td>
+                  </tr>
+                  <tr>
+                    <td>15.03.2025, 19:45</td>
+                    <td>SU-1610</td>
+                    <td>8 700 ₽</td>
+                    <td>Понижена</td>
+                    <td>Прогноз спроса 35%, MAPE 7.2%</td>
+                  </tr>
+                  <tr>
+                    <td>16.03.2025, 06:55</td>
+                    <td>SU-1458</td>
+                    <td>9 900 ₽</td>
+                    <td>Без изменений</td>
+                    <td>Спрос в норме (55%), MAPE 4.0%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ============ 6. Справка ============ -->
+      <div class="tab-content hidden" id="help">
+        <header class="page-header">
+          <div>
+            <h1>Справка</h1>
+            <p class="subtitle">
+              Руководство пользователя и ответы на частые вопросы
+            </p>
+          </div>
+        </header>
+
+        <div class="help-grid">
+          <!-- Оглавление -->
+          <section class="card help-toc">
+            <div class="card-header">
+              <h2>Содержание</h2>
+            </div>
+            <div class="card-body">
+              <a href="#help-about" class="help-link">О системе</a>
+              <a href="#help-roles" class="help-link">Роли пользователей</a>
+              <a href="#help-analytics" class="help-link"
+                >Аналитика и прогноз</a
+              >
+              <a href="#help-flights" class="help-link">Рейсы</a>
+              <a href="#help-reports" class="help-link">Отчёты</a>
+              <a href="#help-journal" class="help-link">Журнал действий</a>
+              <a href="#help-faq" class="help-link">Частые вопросы</a>
+            </div>
+          </section>
+
+          <!-- Контент -->
+          <div class="help-content">
+            <!-- О системе -->
+            <section class="card" id="help-about">
+              <div class="card-header">
+                <h2><i class="fa-solid fa-circle-info"></i> О системе</h2>
+              </div>
+              <div class="card-body help-text">
+                <p>
+                  СПСА — система прогнозирования спроса на авиабилеты. Она
+                  анализирует историю продаж по рейсу, строит прогноз спроса на
+                  заданный горизонт и рекомендует цену билета.
+                </p>
+                <p>Основные возможности:</p>
+                <ul>
+                  <li>построение прогноза спроса по истории продаж;</li>
+                  <li>оценка точности модели (MAPE);</li>
+                  <li>рекомендация цены с учётом спроса;</li>
+                  <li>хранение журнала изменения цен;</li>
+                  <li>выгрузка отчётов.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- Роли -->
+            <section class="card" id="help-roles">
+              <div class="card-header">
+                <h2><i class="fa-solid fa-users"></i> Роли пользователей</h2>
+              </div>
+              <div class="card-body">
+                <table class="data-table help-table">
+                  <thead>
+                    <tr>
+                      <th>Роль</th>
+                      <th>Доступ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Аналитик</td>
+                      <td>Прогноз, анализ, корректировка цены, отчёты</td>
+                    </tr>
+                    <tr>
+                      <td>Руководитель отдела продаж</td>
+                      <td>Всё, что у аналитика + утверждение цен, журнал</td>
+                    </tr>
+                    <tr>
+                      <td>Менеджер по продажам</td>
+                      <td>Просмотр рейсов и рекомендованных цен</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="hint">
+                  Роль переключается в левом нижнем углу бокового меню
+                  (демонстрация разграничения доступа).
+                </p>
+              </div>
+            </section>
+
+            <!-- Аналитика -->
+            <section class="card" id="help-analytics">
+              <div class="card-header">
+                <h2>
+                  <i class="fa-solid fa-chart-line"></i> Аналитика и прогноз
+                </h2>
+              </div>
+              <div class="card-body help-text">
+                <ol>
+                  <li>Выберите рейс в блоке «Параметры прогноза».</li>
+                  <li>
+                    Введите историю продаж — числа через пробел. Символ
+                    <code>*</code> означает, что рейс был распродан.
+                  </li>
+                  <li>Выберите формулу модели (линейный тренд или полином).</li>
+                  <li>Укажите горизонт прогноза (N) и вместимость рейса.</li>
+                  <li>Нажмите «Построить прогноз».</li>
+                </ol>
+                <p>
+                  Результат появится на графике (история — синим, прогноз —
+                  оранжевым), а коэффициенты модели и точность (MAPE) — в
+                  карточке «Результаты расчёта». Рекомендованная цена
+                  отобразится в карточке «Рекомендация цены».
+                </p>
+                <p class="hint">
+                  MAPE ≤ 10% считается нормой. Чем меньше значение, тем точнее
+                  модель.
+                </p>
+              </div>
+            </section>
+
+            <!-- Рейсы -->
+            <section class="card" id="help-flights">
+              <div class="card-header">
+                <h2><i class="fa-solid fa-plane"></i> Рейсы</h2>
+              </div>
+              <div class="card-body help-text">
+                <p>
+                  Раздел содержит таблицу рейсов: номер, маршрут, дата и время
+                  вылета, вместимость. Шапка таблицы закреплена — при прокрутке
+                  она остаётся на месте.
+                </p>
+              </div>
+            </section>
+
+            <!-- Отчёты -->
+            <section class="card" id="help-reports">
+              <div class="card-header">
+                <h2><i class="fa-solid fa-file-lines"></i> Отчёты</h2>
+              </div>
+              <div class="card-body help-text">
+                <p>
+                  В разделе «Отчёты» можно выгрузить результаты прогнозирования
+                  и корректировки цен. Выберите тип отчёта, период и формат
+                  файла, затем нажмите «Сформировать и скачать».
+                </p>
+              </div>
+            </section>
+
+            <!-- Журнал -->
+            <section class="card" id="help-journal">
+              <div class="card-header">
+                <h2><i class="fa-solid fa-book-open"></i> Журнал действий</h2>
+              </div>
+              <div class="card-body help-text">
+                <p>
+                  Журнал фиксирует все изменения цен: дату, рейс, новую цену,
+                  статус (повышена / понижена / без изменений / скорректирована
+                  вручную) и основание — прогноз спроса, MAPE или решение
+                  сотрудника.
+                </p>
+              </div>
+            </section>
+
+            <!-- FAQ -->
+            <section class="card" id="help-faq">
+              <div class="card-header">
+                <h2>
+                  <i class="fa-solid fa-circle-question"></i> Частые вопросы
+                </h2>
+              </div>
+              <div class="card-body">
+                <details class="faq-item">
+                  <summary>Что означает символ «*» в истории продаж?</summary>
+                  <p>
+                    Это признак того, что рейс был распродан. При расчёте такие
+                    значения обрабатываются отдельно — они не считаются обычным
+                    спросом.
+                  </p>
+                </details>
+                <details class="faq-item">
+                  <summary>Почему MAPE больше 10%?</summary>
+                  <p>
+                    Модель плохо описывает историю продаж. Попробуйте выбрать
+                    другую формулу (например, полином вместо линейного тренда)
+                    или проверить корректность введённого ряда.
+                  </p>
+                </details>
+                <details class="faq-item">
+                  <summary>
+                    Можно ли скорректировать рекомендованную цену?
+                  </summary>
+                  <p>
+                    Да, в карточке «Рекомендация цены» есть поле для ручной
+                    корректировки. После сохранения изменение попадёт в журнал
+                    действий.
+                  </p>
+                </details>
+                <details class="faq-item">
+                  <summary>Как сменить роль?</summary>
+                  <p>
+                    В левом нижнем углу бокового меню есть выпадающий список
+                    ролей. Переключение демонстрирует разграничение доступа.
+                  </p>
+                </details>
+                <details class="faq-item">
+                  <summary>Почему шапка таблицы не прокручивается?</summary>
+                  <p>
+                    Это сделано специально: заголовки закреплены, чтобы при
+                    прокрутке длинного списка рейсов было видно, какая колонка
+                    за что отвечает.
+                  </p>
+                </details>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script src="jquery.js"></script>
+    <script src="jquery.flot.js"></script>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

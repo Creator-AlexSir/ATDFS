@@ -1,0 +1,17 @@
+{
+  "name": "spsa-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "REST API и PostgreSQL-хранилище для ИС прогнозирования спроса на авиабилеты",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "stop": "node stop.js",
+    "seed": "node seed.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.5.17",
+    "express": "^5.3.0"
+  }
+}

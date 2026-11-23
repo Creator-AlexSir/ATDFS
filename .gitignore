@@ -1,0 +1,8 @@
+# зависимости и локальная база не нужны в репозитории
+node_modules/
+server/data/
+
+# служебные файлы
+*.log
+.DS_Store
+Thumbs.db
