@@ -59,12 +59,24 @@ psql -U postgres -d spsa -f schema.sql
 
 | Таблица | Назначение |
 |---|---|
-| `role` | роли пользователей и их права (`can_edit_price`, `can_approve`) |
+| `role` | роли и их права: `can_edit_price`, `can_approve`, `can_manage_flights` |
 | `flight` | справочник рейсов: код, маршрут, время вылета, вместимость |
 | `sales_history` | история продаж: рейс, номер периода, продано, признак «распродано» |
 | `price_history` | история цен: рейс, цена, статус, основание, дата изменения |
 
 Статусы цены: `recommended` → `corrected` → `approved` (ограничение `CHECK`).
+
+Права ролей:
+
+| Роль | Прогноз | История продаж | Корректировка цены | Утверждение | Справочник рейсов |
+|---|---|---|---|---|---|
+| `analyst` | да | да | да | нет | нет |
+| `head` | да | да | да | да | нет |
+| `manager` | да (просмотр) | нет | нет | нет | нет |
+| `admin` | просмотр | нет | нет | нет | да (CRUD) |
+
+Роль передаётся в теле запроса (`role`) или в query-параметре при DELETE; сервер
+проверяет её по таблице `role` и отвечает `403`, если права нет.
 
 ## API
 
@@ -72,11 +84,12 @@ psql -U postgres -d spsa -f schema.sql
 |---|---|---|
 | GET | `/api/health` | проверка соединения и версия СУБД |
 | GET | `/api/state` | всё сразу: рейсы, история цен, история продаж |
-| GET | `/api/flights` | справочник рейсов |
-| GET | `/api/prices` | последние 100 записей истории цен |
-| POST | `/api/prices` | добавить цену: `{ price, flight, status, comment }` |
-| GET | `/api/sales/:flight` | ряд продаж по рейсу |
-| PUT | `/api/sales/:flight` | сохранить ряд: `{ values: [10, 15, 20] }` |
+| GET / POST | `/api/flights` | список рейсов / добавление рейса (admin) |
+| PUT / DELETE | `/api/flights/:code` | изменение и удаление рейса (admin) |
+| GET / POST | `/api/prices` | история цен / добавить цену (analyst, head) |
+| POST | `/api/prices/:id/approve` | утвердить цену (head) |
+| DELETE | `/api/prices/:id` | удалить запись истории цен (admin) |
+| GET / PUT | `/api/sales/:flight` | ряд продаж по рейсу / сохранить ряд (analyst, head) |
 
 ## Структура
 

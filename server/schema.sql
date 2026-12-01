@@ -3,10 +3,11 @@
 -- Этот же файл подходит для обычного PostgreSQL: psql -f schema.sql
 
 CREATE TABLE IF NOT EXISTS role (
-  role_code      TEXT PRIMARY KEY,
-  role_name      TEXT NOT NULL,
-  can_edit_price BOOLEAN NOT NULL DEFAULT FALSE,
-  can_approve    BOOLEAN NOT NULL DEFAULT FALSE
+  role_code          TEXT PRIMARY KEY,
+  role_name          TEXT NOT NULL,
+  can_edit_price     BOOLEAN NOT NULL DEFAULT FALSE,
+  can_approve        BOOLEAN NOT NULL DEFAULT FALSE,
+  can_manage_flights BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE IF NOT EXISTS flight (
@@ -40,8 +41,9 @@ CREATE INDEX IF NOT EXISTS idx_price_history_flight ON price_history (flight_cod
 CREATE INDEX IF NOT EXISTS idx_price_history_changed ON price_history (changed_at DESC);
 
 -- Начальные данные (заполняются сервером при первом запуске)
-INSERT INTO role (role_code, role_name, can_edit_price, can_approve) VALUES
-  ('analyst', 'Аналитик', TRUE, FALSE),
-  ('head', 'Руководитель отдела продаж', TRUE, TRUE),
-  ('manager', 'Менеджер по продажам', FALSE, FALSE)
+INSERT INTO role (role_code, role_name, can_edit_price, can_approve, can_manage_flights) VALUES
+  ('analyst', 'Аналитик', TRUE, FALSE, FALSE),
+  ('head', 'Руководитель отдела продаж', TRUE, TRUE, FALSE),
+  ('manager', 'Менеджер по продажам', FALSE, FALSE, FALSE),
+  ('admin', 'Администратор БД', FALSE, FALSE, TRUE)
 ON CONFLICT (role_code) DO NOTHING;

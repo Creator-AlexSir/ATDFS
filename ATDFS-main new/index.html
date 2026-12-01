@@ -67,6 +67,7 @@
             <option value="analyst">Роль: Аналитик</option>
             <option value="head">Роль: Руководитель отдела продаж</option>
             <option value="manager">Роль: Менеджер по продажам</option>
+            <option value="admin">Роль: Администратор БД</option>
           </select>
         </div>
       </aside>
@@ -157,6 +158,14 @@
               <button type="button" class="card-button">
                 <i class="fa-solid fa-calculator"></i> Построить прогноз
               </button>
+              <button
+                type="button"
+                class="just-button"
+                id="save-series"
+                style="margin-top: 10px; width: 100%"
+              >
+                <i class="fa-solid fa-floppy-disk"></i> Сохранить ряд в БД
+              </button>
             </div>
           </section>
 
@@ -211,6 +220,14 @@
                     Сохранить
                   </button>
                 </div>
+                <button
+                  type="button"
+                  class="card-button hidden"
+                  id="approve-price"
+                  style="margin-top: 10px"
+                >
+                  Утвердить цену
+                </button>
               </div>
             </div>
           </section>
@@ -226,6 +243,57 @@
             <p class="subtitle">Данные о рейсах</p>
           </div>
         </header>
+        <!-- Форма добавления и редактирования рейса -->
+        <section class="card hidden" id="flight-form-card" data-admin-only>
+          <div class="card-header">
+            <h2 id="flight-form-title">Добавить рейс</h2>
+          </div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label>Номер рейса</label>
+                <input
+                  type="text"
+                  class="form-input mono"
+                  id="flight-code"
+                  placeholder="SU-2000"
+                />
+              </div>
+              <div class="form-group">
+                <label>Вместимость</label>
+                <input
+                  type="number"
+                  class="form-input"
+                  id="flight-capacity"
+                  min="1"
+                  placeholder="160"
+                />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Маршрут</label>
+              <input
+                type="text"
+                class="form-input"
+                id="flight-route"
+                placeholder="Москва — Казань"
+              />
+            </div>
+            <div class="form-group">
+              <label>Дата и время вылета</label>
+              <input type="datetime-local" class="form-input" id="flight-departure" />
+            </div>
+            <div class="input-with-btn">
+              <button type="button" class="card-button" id="flight-save">
+                Сохранить рейс
+              </button>
+              <button type="button" class="just-button" id="flight-cancel">
+                Отмена
+              </button>
+            </div>
+          </div>
+        </section>
+
         <!-- Таблица рейсов -->
         <section class="card" id="flights-card">
           <div class="card-header">
@@ -240,6 +308,7 @@
                     <th>Маршрут</th>
                     <th>Дата и время вылета</th>
                     <th>Вместимость</th>
+                    <th class="hidden" data-admin-only>Действия</th>
                   </tr>
                 </thead>
                 <tbody id="flights-body">
@@ -433,8 +502,8 @@
                 <label>Формат файла</label>
                 <select class="form-input" id="report-format">
                   <option value="csv">CSV (Excel)</option>
-                  <option value="xlsx" disabled>XLSX (скоро)</option>
-                  <option value="pdf" disabled>PDF (скоро)</option>
+                  <option value="xlsx">XLSX (Excel-файл)</option>
+                  <option value="pdf">PDF (через печать)</option>
                 </select>
               </div>
 
@@ -494,6 +563,7 @@
                     <th>Цена</th>
                     <th>Статус</th>
                     <th>Основание</th>
+                    <th class="hidden" data-admin-only>Действия</th>
                   </tr>
                 </thead>
                 <tbody id="journal-body">
@@ -630,15 +700,31 @@
                   <tbody>
                     <tr>
                       <td>Аналитик</td>
-                      <td>Прогноз, анализ, корректировка цены, отчёты</td>
+                      <td>
+                        Прогноз, график и MAPE, корректировка цены, сохранение
+                        истории продаж, отчёты и журнал
+                      </td>
                     </tr>
                     <tr>
                       <td>Руководитель отдела продаж</td>
-                      <td>Всё, что у аналитика + утверждение цен, журнал</td>
+                      <td>
+                        Всё, что у аналитика, плюс утверждение рекомендованной
+                        цены
+                      </td>
                     </tr>
                     <tr>
                       <td>Менеджер по продажам</td>
-                      <td>Просмотр рейсов и рекомендованных цен</td>
+                      <td>
+                        Только просмотр рейсов, прогноза и цен — без записи в
+                        базу
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Администратор БД</td>
+                      <td>
+                        Добавление, изменение и удаление рейсов, удаление
+                        записей из журнала цен
+                      </td>
                     </tr>
                   </tbody>
                 </table>

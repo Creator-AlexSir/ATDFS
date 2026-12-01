@@ -1,5 +1,7 @@
 import { getPriceHistory, PRICE_STATUS_LABELS } from "./pricing.js";
 import { getLastForecast } from "./dashboard.js";
+import { getFlights } from "./api.js";
+import { buildXlsx, downloadBlob, printPdf } from "./export.js";
 
 const HEADER = ["Дата", "Рейс", "Показатель", "Значение"];
 const DEFAULT_FROM = "2025-03-01";
@@ -155,23 +157,28 @@ export function downloadReport() {
     return;
   }
 
+  const format = document.getElementById("report-format")?.value || "csv";
+  const stamp = new Date().toISOString().slice(0, 10);
+  const baseName = `report_${controls.type}_${stamp}`;
+  const rows = [HEADER, ...currentRows];
+
+  if (format === "xlsx") {
+    downloadBlob(buildXlsx(rows, "Отчёт"), `${baseName}.xlsx`);
+    alert("Отчёт сформирован");
+    return;
+  }
+
+  if (format === "pdf") {
+    const opened = printPdf(rows, "Отчёт СПСА");
+    if (!opened) {
+      alert("Браузер заблокировал окно печати — разрешите всплывающие окна.");
+    }
+    return;
+  }
+
   const csv =
-    "\uFEFF" +
-    [HEADER, ...currentRows]
-      .map((row) => row.map(escapeCsv).join(";"))
-      .join("\r\n");
-
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `report_${controls.type}_${new Date()
-    .toISOString()
-    .slice(0, 10)}.csv`;
-  link.click();
-
-  URL.revokeObjectURL(url);
+    "\uFEFF" + rows.map((row) => row.map(escapeCsv).join(";")).join("\r\n");
+  downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8;" }), `${baseName}.csv`);
   alert("Отчёт сформирован");
 }
 
@@ -205,9 +212,28 @@ function maybeFitPeriod() {
   fitPeriodToData();
 }
 
+// Список рейсов в фильтре берём из БД: новые появляются, удалённые исчезают
+function fillFlightOptions() {
+  const select = document.getElementById("report-flight");
+  if (!select) return;
+
+  const current = select.value;
+  const flights = getFlights();
+
+  select.innerHTML =
+    '<option value="">Все рейсы</option>' +
+    flights.map((flight) => `<option>${flight.code}</option>`).join("");
+
+  if (current && flights.some((flight) => flight.code === current)) {
+    select.value = current;
+  }
+}
+
 export function initReports() {
   const controls = getControls();
   if (!controls.previewBody) return;
+
+  fillFlightOptions();
 
   ["report-type", "report-flight", "report-from", "report-to"].forEach((id) => {
     document.getElementById(id)?.addEventListener("change", renderReportPreview);
@@ -223,6 +249,10 @@ export function initReports() {
 
   document.addEventListener("forecast:updated", refresh);
   document.addEventListener("pricehistory:changed", refresh);
+  document.addEventListener("flights:changed", () => {
+    fillFlightOptions();
+    refresh();
+  });
 
   maybeFitPeriod();
   renderReportPreview();

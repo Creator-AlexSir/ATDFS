@@ -8,16 +8,19 @@ import {
 import { plotGraph, plotGraphEmpty } from "./chart.js";
 import { calculateRecommendedPrice, savePriceEntry } from "./pricing.js";
 import { parseSeries, isValidSeries, isValidCapacity } from "./validation.js";
-import { getCurrentRole } from "./auth.js";
-import { getFlights, getSalesSeries, saveSalesSeries } from "./api.js";
+import { can } from "./auth.js";
+import {
+  getFlights,
+  getPrices,
+  getSalesSeries,
+  saveSalesSeries,
+  approvePrice,
+} from "./api.js";
 
 // Демо-параметры цены (базовая цена билета и допустимый коридор)
 const BASE_PRICE = 10000;
 const MIN_PRICE = 9000;
 const MAX_PRICE = 11000;
-
-// Демонстрационный ряд, если в БД по рейсу ещё нет истории продаж
-const TEST_SERIES = [10, 15, 20, 25, 30, 35, 40];
 
 let lastForecast = null;
 
@@ -36,6 +39,14 @@ function subscript(index) {
 
 function formatMoney(value) {
   return `${Math.round(value).toLocaleString("ru-RU")} ₽`;
+}
+
+// Поле ряда растягивается по содержимому, чтобы не ломать карточку
+function autoGrowTextarea(textarea) {
+  if (!textarea) return;
+  textarea.style.height = "auto";
+  // +2 px — компенсация рамки, чтобы не появлялась внутренняя прокрутка
+  textarea.style.height = `${textarea.scrollHeight + 2}px`;
 }
 
 // "x[t] = a0 + a1*t (Линейный тренд)" -> "a0 + a1*t"
@@ -71,7 +82,7 @@ function getElements(root) {
 }
 
 function flightCode(els) {
-  return els.flightSelect ? els.flightSelect.value.split(" ")[0] : "";
+  return els.flightSelect ? String(els.flightSelect.value).trim() : "";
 }
 
 function renderResults(els, coeffs, indices, mape) {
@@ -180,7 +191,7 @@ async function buildForecast(root) {
 
   const flight = flightCode(els);
   // Менеджер только просматривает — в базу ничего не пишем
-  if (getCurrentRole() !== "manager") {
+  if (can("editPrice")) {
     try {
       await savePriceEntry(price, {
         status: "recommended",
@@ -189,10 +200,18 @@ async function buildForecast(root) {
           mape === null ? "—" : mape.toFixed(1) + "%"
         }`,
       });
+    } catch (error) {
+      console.error(error);
+      alert(`Не удалось сохранить цену в БД: ${error.message}`);
+    }
+  }
+
+  if (can("editSales")) {
+    try {
       await saveSalesSeries(flight, history);
     } catch (error) {
       console.error(error);
-      alert(`Не удалось сохранить данные в БД: ${error.message}`);
+      alert(`Не удалось сохранить ряд продаж: ${error.message}`);
     }
   }
 
@@ -215,7 +234,17 @@ function loadFromDb(root) {
 
   const flight = flightCode(els);
   const saved = getSalesSeries(flight);
-  els.textarea.value = (saved.length >= 3 ? saved : TEST_SERIES).join(", ");
+
+  if (saved.length < 3) {
+    alert(
+      `В БД пока нет истории продаж по рейсу ${flight}.\n` +
+        "Введите ряд вручную и нажмите «Сохранить ряд в БД».",
+    );
+    return;
+  }
+
+  els.textarea.value = saved.join(", ");
+  autoGrowTextarea(els.textarea);
   buildForecast(root);
 }
 
@@ -223,8 +252,8 @@ async function saveManualPrice(root) {
   const els = getElements(root);
   if (!els.manualPrice) return;
 
-  if (getCurrentRole() === "manager") {
-    alert("Роль «Менеджер по продажам» не может изменять цену.");
+  if (!can("editPrice")) {
+    alert("У текущей роли нет прав на изменение цены.");
     return;
   }
 
@@ -253,6 +282,54 @@ async function saveManualPrice(root) {
   renderPrice(els, price, "Скорректирована вручную");
 }
 
+// Сохранить введённый ряд в БД без пересчёта прогноза
+async function saveSeriesToDb(root) {
+  const els = getElements(root);
+  if (!els.textarea) return;
+
+  if (!can("editSales")) {
+    alert("У текущей роли нет прав на изменение истории продаж.");
+    return;
+  }
+  if (!isValidSeries(els.textarea.value)) {
+    alert("Введите не менее 3 числовых значений истории продаж.");
+    return;
+  }
+
+  try {
+    await saveSalesSeries(flightCode(els), parseSeries(els.textarea.value));
+    alert("История продаж сохранена в БД.");
+  } catch (error) {
+    alert(`Не удалось сохранить ряд: ${error.message}`);
+  }
+}
+
+// Утверждение последней рекомендованной цены по выбранному рейсу
+async function approveCurrentPrice(root) {
+  if (!can("approve")) {
+    alert("Утверждать цену может только руководитель отдела продаж.");
+    return;
+  }
+
+  const els = getElements(root);
+  const flight = flightCode(els);
+  const last = getPrices().find((entry) => entry.flight === flight);
+
+  if (!last) {
+    alert(`По рейсу ${flight} нет рассчитанной цены — сначала постройте прогноз.`);
+    return;
+  }
+
+  try {
+    await approvePrice(last.id, "утверждено руководителем");
+    renderPrice(els, last.price, "Утверждена");
+    document.dispatchEvent(new CustomEvent("pricehistory:changed"));
+    alert(`Цена ${formatMoney(last.price)} по рейсу ${last.flight || flight} утверждена.`);
+  } catch (error) {
+    alert(`Не удалось утвердить цену: ${error.message}`);
+  }
+}
+
 // Список рейсов для селектора берём из БД
 function fillFlightOptions(select, flights) {
   if (!select || flights.length === 0) return;
@@ -267,7 +344,10 @@ function fillFlightOptions(select, flights) {
 function applyFlight(els) {
   const flight = flightCode(els);
   const saved = getSalesSeries(flight);
-  if (els.textarea) els.textarea.value = saved.join(", ");
+  if (els.textarea) {
+    els.textarea.value = saved.join(", ");
+    autoGrowTextarea(els.textarea);
+  }
 
   const info = getFlights().find((item) => item.code === flight);
   if (info && els.capacityInput) els.capacityInput.value = info.capacity;
@@ -286,9 +366,30 @@ export function initAnalytics() {
   applyFlight(els);
 
   els.flightSelect?.addEventListener("change", () => applyFlight(els));
+  els.textarea?.addEventListener("input", () => autoGrowTextarea(els.textarea));
   els.buildButton?.addEventListener("click", () => buildForecast(root));
   root
     .querySelector("#load-from-db")
     ?.addEventListener("click", () => loadFromDb(root));
   els.saveButton?.addEventListener("click", () => saveManualPrice(root));
+
+  root
+    .querySelector("#save-series")
+    ?.addEventListener("click", () => saveSeriesToDb(root));
+  root
+    .querySelector("#approve-price")
+    ?.addEventListener("click", () => approveCurrentPrice(root));
+
+  // После изменения справочника рейсов обновляем селектор и вместимость
+  document.addEventListener("flights:changed", () => {
+    const current = flightCode(els);
+    fillFlightOptions(els.flightSelect, getFlights());
+
+    if (getFlights().some((item) => item.code === current)) {
+      els.flightSelect.value = current;
+    } else if (els.flightSelect.options.length > 0) {
+      els.flightSelect.selectedIndex = 0;
+    }
+    applyFlight(els);
+  });
 }

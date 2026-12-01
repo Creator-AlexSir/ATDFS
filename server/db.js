@@ -9,10 +9,11 @@ export const db = new PGlite(path.join(here, "data"));
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS role (
-  role_code      TEXT PRIMARY KEY,
-  role_name      TEXT NOT NULL,
-  can_edit_price BOOLEAN NOT NULL DEFAULT FALSE,
-  can_approve    BOOLEAN NOT NULL DEFAULT FALSE
+  role_code         TEXT PRIMARY KEY,
+  role_name         TEXT NOT NULL,
+  can_edit_price    BOOLEAN NOT NULL DEFAULT FALSE,
+  can_approve       BOOLEAN NOT NULL DEFAULT FALSE,
+  can_manage_flights BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE IF NOT EXISTS flight (
@@ -47,9 +48,10 @@ CREATE INDEX IF NOT EXISTS idx_price_history_changed ON price_history (changed_a
 `;
 
 const ROLES = [
-  ["analyst", "Аналитик", true, false],
-  ["head", "Руководитель отдела продаж", true, true],
-  ["manager", "Менеджер по продажам", false, false],
+  ["analyst", "Аналитик", true, false, false],
+  ["head", "Руководитель отдела продаж", true, true, false],
+  ["manager", "Менеджер по продажам", false, false, false],
+  ["admin", "Администратор БД", false, false, true],
 ];
 
 const FLIGHTS = [
@@ -74,14 +76,56 @@ const FLIGHTS = [
 export async function initDb() {
   await db.exec(SCHEMA);
 
-  const { rows: roleRows } = await db.query("SELECT COUNT(*)::int AS count FROM role");
-  if (roleRows[0].count === 0) {
-    for (const role of ROLES) {
-      await db.query(
-        "INSERT INTO role (role_code, role_name, can_edit_price, can_approve) VALUES ($1, $2, $3, $4)",
-        role,
-      );
-    }
+  // Пишем даты в часовом поясе компьютера, а не в UTC (иначе журнал отстаёт
+  // на величину смещения зоны, например на 12 часов)
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  if (/^[A-Za-z0-9_+\-/]+$/.test(timeZone)) {
+    await db.exec(`SET TIME ZONE '${timeZone}'`);
+    console.log("Часовой пояс базы:", timeZone);
+  }
+
+  // Миграция для баз, созданных до появления управления рейсами
+  await db.exec(
+    "ALTER TABLE role ADD COLUMN IF NOT EXISTS can_manage_flights BOOLEAN NOT NULL DEFAULT FALSE",
+  );
+
+  // Приводим ранее созданные коды рейсов к виду SU-1233 (без пробелов)
+  try {
+    await db.exec(`
+      UPDATE flight
+         SET flight_code = upper(regexp_replace(flight_code, '\\s+', '', 'g'))
+       WHERE flight_code <> upper(regexp_replace(flight_code, '\\s+', '', 'g'));
+    `);
+  } catch (error) {
+    console.warn("Не удалось нормализовать коды рейсов:", error.message);
+  }
+
+  // Если база пережила аварийное завершение, счётчики SERIAL могут отстать от
+  // таблиц — выравниваем их, иначе INSERT падает на дубликате первичного ключа.
+  await db.exec(`
+    SELECT setval(
+      pg_get_serial_sequence('sales_history', 'id'),
+      COALESCE((SELECT MAX(id) FROM sales_history), 0) + 1,
+      false
+    );
+    SELECT setval(
+      pg_get_serial_sequence('price_history', 'id'),
+      COALESCE((SELECT MAX(id) FROM price_history), 0) + 1,
+      false
+    );
+  `);
+
+  for (const role of ROLES) {
+    await db.query(
+      `INSERT INTO role (role_code, role_name, can_edit_price, can_approve, can_manage_flights)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (role_code) DO UPDATE SET
+         role_name = EXCLUDED.role_name,
+         can_edit_price = EXCLUDED.can_edit_price,
+         can_approve = EXCLUDED.can_approve,
+         can_manage_flights = EXCLUDED.can_manage_flights`,
+      role,
+    );
   }
 
   const { rows: flightRows } = await db.query("SELECT COUNT(*)::int AS count FROM flight");

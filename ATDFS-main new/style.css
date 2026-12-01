@@ -385,7 +385,16 @@ textarea {
 
 /* Параметры модели */
 #param {
-  height: 500px;
+  min-height: 500px;
+  height: auto;
+}
+
+/* Поле ряда растёт по содержимому, без ручного ресайза */
+textarea.form-input {
+  resize: none;
+  overflow: hidden;
+  min-height: 64px;
+  line-height: 1.5;
 }
 
 .form-group {
