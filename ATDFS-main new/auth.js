@@ -1,16 +1,17 @@
 // Разграничение доступа по роли пользователя.
+// Аналитик: прогноз, история продаж, справочник рейсов, корректировка цены.
+// Руководитель: всё как у аналитика + утверждение цены.
+// Менеджер: только просмотр.
 const PERMISSIONS = {
-  analyst: { editPrice: true, approve: false, manageFlights: false, editSales: true },
+  analyst: { editPrice: true, approve: false, manageFlights: true, editSales: true },
   head: { editPrice: true, approve: true, manageFlights: false, editSales: true },
   manager: { editPrice: false, approve: false, manageFlights: false, editSales: false },
-  admin: { editPrice: false, approve: false, manageFlights: true, editSales: false },
 };
 
 const ROLE_LABELS = {
   analyst: { name: "Аналитик", post: "Отдел продаж" },
   head: { name: "Сидоров И.П.", post: "Руководитель отдела продаж" },
   manager: { name: "Менеджер", post: "Менеджер по продажам" },
-  admin: { name: "Администратор", post: "Администратор БД" },
 };
 
 let currentRole = "analyst";
@@ -37,8 +38,8 @@ function applyRole() {
 
   if (approvePrice) approvePrice.classList.toggle("hidden", !can("approve"));
 
-  document.querySelectorAll("[data-admin-only]").forEach((element) => {
-    element.classList.toggle("hidden", !can("manageFlights"));
+  document.querySelectorAll("[data-edit-only]").forEach((element) => {
+    element.classList.toggle("hidden", !can("editSales"));
   });
 
   const label = ROLE_LABELS[currentRole] || ROLE_LABELS.analyst;
@@ -47,6 +48,7 @@ function applyRole() {
   if (userName) userName.textContent = label.name;
   if (userRole) userRole.textContent = label.post;
 
+  document.body.dataset.role = currentRole;
   document.dispatchEvent(new CustomEvent("role:changed"));
 }
 

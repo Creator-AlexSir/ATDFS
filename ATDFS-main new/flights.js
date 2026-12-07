@@ -1,13 +1,19 @@
-// Справочник рейсов: просмотр, добавление, редактирование, удаление
+// Справочник рейсов: просмотр, добавление, редактирование, удаление,
+// а также просмотр и правка истории продаж выбранного рейса.
 import {
   getFlights,
+  getSalesSeries,
+  saveSalesSeries,
   createFlight,
   updateFlight,
   deleteFlight,
 } from "./api.js";
 import { can } from "./auth.js";
+import { createSeriesEditor } from "./series-editor.js";
 
 let editingCode = null;
+let seriesEditor = null;
+let seriesCode = null;
 
 function elements() {
   return {
@@ -19,6 +25,11 @@ function elements() {
     save: document.getElementById("flight-save"),
     cancel: document.getElementById("flight-cancel"),
     tbody: document.getElementById("flights-body"),
+    seriesCard: document.getElementById("flight-series-card"),
+    seriesTitle: document.getElementById("flight-series-title"),
+    seriesSave: document.getElementById("flight-series-save"),
+    seriesClose: document.getElementById("flight-series-close"),
+    seriesMount: document.getElementById("flight-series-editor"),
   };
 }
 
@@ -48,28 +59,76 @@ function fillForm(flight) {
   if (el.capacity) el.capacity.value = flight.capacity;
 }
 
+function openSeries(code) {
+  const el = elements();
+  if (!seriesEditor || !el.seriesCard) return;
+
+  seriesCode = code;
+  if (el.seriesTitle) el.seriesTitle.textContent = `История продаж рейса ${code}`;
+  seriesEditor.setReadOnly(!can("editSales"));
+  seriesEditor.setSeries(getSalesSeries(code), { silent: true });
+  el.seriesCard.classList.remove("hidden");
+  el.seriesCard.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function closeSeries() {
+  const el = elements();
+  seriesCode = null;
+  el.seriesCard?.classList.add("hidden");
+}
+
+async function saveSeries() {
+  if (!seriesCode) return;
+
+  if (!can("editSales")) {
+    alert("У текущей роли нет прав на изменение истории продаж.");
+    return;
+  }
+
+  const values = seriesEditor.getSeries();
+  if (values.length < 3) {
+    alert("Нужно минимум 3 периода истории продаж.");
+    return;
+  }
+
+  try {
+    await saveSalesSeries(seriesCode, values);
+    seriesEditor.setSeries(values, { silent: true });
+    alert(`История продаж рейса ${seriesCode} сохранена в БД.`);
+    document.dispatchEvent(new CustomEvent("sales:changed"));
+  } catch (error) {
+    alert(`Не удалось сохранить ряд: ${error.message}`);
+  }
+}
+
 export function renderFlights() {
   const tbody = document.getElementById("flights-body");
   if (!tbody) return;
 
   const flights = getFlights();
-  const admin = can("manageFlights");
+  const editAllowed = can("manageFlights");
 
   if (flights.length === 0) {
     tbody.innerHTML =
-      `<tr><td colspan="${admin ? 5 : 4}" class="hint">Рейсы не загружены — проверьте соединение с сервером.</td></tr>`;
+      '<tr><td colspan="5" class="hint">Рейсы не загружены — проверьте соединение с сервером.</td></tr>';
     return;
   }
 
   tbody.innerHTML = flights
     .map((flight) => {
-      const actions = admin
-        ? `<td><button type="button" class="just-button" data-edit="${flight.code}">Изменить</button> ` +
-          `<button type="button" class="just-button" data-delete="${flight.code}">Удалить</button></td>`
-        : "";
+      const buttons = [
+        `<button type="button" class="just-button" data-series="${flight.code}">История</button>`,
+      ];
+      if (editAllowed) {
+        buttons.push(
+          `<button type="button" class="just-button" data-edit="${flight.code}">Изменить</button>`,
+          `<button type="button" class="just-button" data-delete="${flight.code}">Удалить</button>`,
+        );
+      }
       return (
         `<tr><td>${flight.code}</td><td>${flight.route}</td>` +
-        `<td>${flight.departure}</td><td>${flight.capacity}</td>${actions}</tr>`
+        `<td>${flight.departure}</td><td>${flight.capacity}</td>` +
+        `<td class="actions-cell">${buttons.join(" ")}</td></tr>`
       );
     })
     .join("");
@@ -104,6 +163,7 @@ async function removeFlight(code) {
   if (!confirm(`Удалить рейс ${code}? Вместе с ним удалится история продаж.`)) return;
   try {
     await deleteFlight(code);
+    if (seriesCode === code) closeSeries();
     renderFlights();
     document.dispatchEvent(new CustomEvent("flights:changed"));
   } catch (error) {
@@ -115,13 +175,22 @@ export function initFlights() {
   renderFlights();
 
   const el = elements();
+
+  seriesEditor = createSeriesEditor({});
+  seriesEditor.mount(el.seriesMount);
+  seriesEditor.setReadOnly(!can("editSales"));
+
   el.save?.addEventListener("click", saveFlight);
   el.cancel?.addEventListener("click", resetForm);
+  el.seriesSave?.addEventListener("click", saveSeries);
+  el.seriesClose?.addEventListener("click", closeSeries);
 
   el.tbody?.addEventListener("click", (event) => {
+    const seriesButton = event.target.closest("[data-series]");
     const editButton = event.target.closest("[data-edit]");
     const deleteButton = event.target.closest("[data-delete]");
 
+    if (seriesButton) openSeries(seriesButton.dataset.series);
     if (editButton) {
       const flight = getFlights().find((item) => item.code === editButton.dataset.edit);
       if (flight) fillForm(flight);
@@ -131,7 +200,11 @@ export function initFlights() {
 
   document.addEventListener("role:changed", () => {
     if (!can("manageFlights")) resetForm();
+    seriesEditor?.setReadOnly(!can("editSales"));
     renderFlights();
   });
   document.addEventListener("flights:changed", () => renderFlights());
+  document.addEventListener("sales:changed", () => {
+    if (seriesCode) seriesEditor.setSeries(getSalesSeries(seriesCode), { silent: true });
+  });
 }

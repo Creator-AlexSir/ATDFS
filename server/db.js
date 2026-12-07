@@ -48,10 +48,9 @@ CREATE INDEX IF NOT EXISTS idx_price_history_changed ON price_history (changed_a
 `;
 
 const ROLES = [
-  ["analyst", "Аналитик", true, false, false],
+  ["analyst", "Аналитик", true, false, true],
   ["head", "Руководитель отдела продаж", true, true, false],
   ["manager", "Менеджер по продажам", false, false, false],
-  ["admin", "Администратор БД", false, false, true],
 ];
 
 const FLIGHTS = [
@@ -127,6 +126,19 @@ export async function initDb() {
       role,
     );
   }
+
+  // Роль «Администратор БД» больше не используется: базу редактирует аналитик
+  await db.query("DELETE FROM role WHERE role_code = 'admin'");
+
+  // Единые формулировки в основании записи: кто именно изменил цену
+  await db.exec(`
+    UPDATE price_history
+       SET comment = 'Скорректировано аналитиком'
+     WHERE comment = 'Решение аналитика';
+    UPDATE price_history
+       SET comment = 'Утверждено руководителем отдела продаж'
+     WHERE comment = 'утверждено руководителем';
+  `);
 
   const { rows: flightRows } = await db.query("SELECT COUNT(*)::int AS count FROM flight");
   if (flightRows[0].count === 0) {

@@ -69,12 +69,6 @@ textarea {
   color: var(--navy-900);
 }
 
-.subtitle {
-  color: #64748b;
-  font-size: 13px;
-  margin-top: 4px;
-}
-
 /* --- Кнопки --- */
 .just-button {
   background-color: #ffffff;
@@ -727,4 +721,170 @@ textarea.form-input {
   .help-toc {
     display: none; /* на узких экранах оглавление не нужно */
   }
+}
+
+/* --- История продаж: просмотр и правка ряда --- */
+.analytics-grid > .wide {
+  grid-column: 1 / -1;
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.series-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.series-summary {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.series-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.series-pager {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: #475569;
+}
+
+.series-table-wrap {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.series-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.series-table thead th {
+  position: sticky;
+  top: 0;
+  background: #f8fafc;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+  z-index: 2;
+}
+
+.series-table td {
+  padding: 4px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 14px;
+}
+
+.series-table td .form-input {
+  padding: 6px 8px;
+}
+
+.series-table td.num {
+  width: 84px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.series-remove {
+  padding: 2px 8px;
+  color: #b91c1c;
+}
+
+/* Сравнение моделей */
+.model-compare {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.compare-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.compare-table td {
+  font-size: 13px;
+  padding: 4px 0;
+}
+
+.compare-table .model-best td {
+  color: #047857;
+  font-weight: 700;
+}
+
+.actions-cell {
+  white-space: nowrap;
+}
+
+.actions-cell .just-button {
+  margin-right: 4px;
+}
+
+/* --- Отчёты: предпросмотр --- */
+.report-rows {
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.report-preview {
+  max-height: 520px;
+}
+
+#report-preview thead th {
+  position: sticky;
+  top: 0;
+  background: #f8fafc;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  z-index: 2;
+}
+
+#report-preview td {
+  font-size: 14px;
+  padding: 8px 10px;
+}
+
+#report-preview td.num {
+  white-space: nowrap;
+}
+
+/* Подсказка про роли под журналом */
+.role-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
 }

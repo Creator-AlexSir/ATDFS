@@ -1,12 +1,47 @@
 import { getPriceHistory, PRICE_STATUS_LABELS } from "./pricing.js";
 import { getLastForecast } from "./dashboard.js";
-import { getFlights } from "./api.js";
+import { getFlights, getSalesSeries } from "./api.js";
 import { buildXlsx, downloadBlob, printPdf } from "./export.js";
 
-const HEADER = ["Дата", "Рейс", "Показатель", "Значение"];
 const DEFAULT_FROM = "2025-03-01";
 const DEFAULT_TO = "2025-03-17";
 
+const REPORTS = {
+  summary: {
+    title: "Сводка по рейсам",
+    description:
+      "Все рейсы: сколько периодов истории сохранено, средние продажи и последняя цена. Период дат не применяется.",
+    headers: [
+      "Рейс",
+      "Маршрут",
+      "Периодов",
+      "Средние продажи",
+      "Последняя цена",
+      "Статус цены",
+    ],
+    usesDates: false,
+    usesFlightFilter: true,
+  },
+  prices: {
+    title: "История цен",
+    description:
+      "Все изменения цены за выбранный период: когда, по какому рейсу, кто изменил и с каким обоснованием.",
+    headers: ["Дата", "Рейс", "Цена", "Статус", "Основание"],
+    usesDates: true,
+    usesFlightFilter: true,
+  },
+  forecast: {
+    title: "Прогноз",
+    description:
+      "Точки последнего построенного прогноза: модель, номер периода, значение и точность. Сначала постройте прогноз на вкладке «Аналитика».",
+    headers: ["Рейс", "Модель", "Точка", "Прогноз, шт", "MAPE"],
+    usesDates: false,
+    usesFlightFilter: true,
+  },
+};
+
+let currentType = "summary";
+let currentHeader = REPORTS.summary.headers;
 let currentRows = [];
 
 // "01.11.2026, 17:20:31" -> Date
@@ -14,31 +49,6 @@ function parseDate(text) {
   const match = /^(\d{2})\.(\d{2})\.(\d{4})/.exec(String(text || ""));
   if (!match) return null;
   return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
-}
-
-function formatMoney(value) {
-  return `${Math.round(Number(value)).toLocaleString("ru-RU")} ₽`;
-}
-
-function pluralRows(count) {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${count} строка`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-    return `${count} строки`;
-  }
-  return `${count} строк`;
-}
-
-function getControls() {
-  return {
-    type: document.getElementById("report-type")?.value || "forecast",
-    flight: document.getElementById("report-flight")?.value || "",
-    from: document.getElementById("report-from")?.value || "",
-    to: document.getElementById("report-to")?.value || "",
-    previewBody: document.querySelector("#report-preview tbody"),
-    rowsCount: document.getElementById("report-rows-count"),
-  };
 }
 
 // "2026-11-23" -> Date в локальной зоне (без сдвига UTC)
@@ -55,6 +65,31 @@ function parseInputDate(value, endOfDay) {
     : new Date(year, month, day);
 }
 
+function formatMoney(value) {
+  return `${Math.round(Number(value)).toLocaleString("ru-RU")} ₽`;
+}
+
+function pluralRows(count) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} строка`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} строки`;
+  return `${count} строк`;
+}
+
+function getControls() {
+  return {
+    type: document.getElementById("report-type")?.value || "summary",
+    flight: document.getElementById("report-flight")?.value || "",
+    from: document.getElementById("report-from")?.value || "",
+    to: document.getElementById("report-to")?.value || "",
+    format: document.getElementById("report-format")?.value || "csv",
+    description: document.getElementById("report-description"),
+    preview: document.getElementById("report-preview"),
+    rowsCount: document.getElementById("report-rows-count"),
+  };
+}
+
 function filterHistory(entries, controls) {
   const from = parseInputDate(controls.from, false);
   const to = parseInputDate(controls.to, true);
@@ -69,73 +104,97 @@ function filterHistory(entries, controls) {
   });
 }
 
-function buildRows(type, controls) {
-  const history = filterHistory(getPriceHistory(), controls);
+function buildSummary(controls) {
+  const prices = getPriceHistory();
 
-  if (type === "forecast") {
-    const forecast = getLastForecast();
-    if (!forecast || forecast.values.length === 0) {
-      return [];
-    }
-    if (controls.flight && forecast.flight !== controls.flight) return [];
+  return getFlights()
+    .filter((flight) => !controls.flight || flight.code === controls.flight)
+    .map((flight) => {
+      const series = getSalesSeries(flight.code);
+      const average = series.length
+        ? (series.reduce((sum, value) => sum + Number(value || 0), 0) / series.length).toFixed(1)
+        : "—";
+      const last = prices.find((entry) => entry.flight === flight.code);
 
-    return forecast.values.map((point) => [
-      "—",
-      forecast.flight || "—",
-      `Прогноз, t = ${point.t}`,
-      point.value.toFixed(1),
-    ]);
-  }
-
-  if (type === "prices") {
-    return history.map((entry) => [
-      entry.date,
-      entry.flight || "—",
-      PRICE_STATUS_LABELS[entry.status] || "Цена",
-      formatMoney(entry.price),
-    ]);
-  }
-
-  if (type === "summary") {
-    const byFlight = new Map();
-    history.forEach((entry) => {
-      const key = entry.flight || "—";
-      const item = byFlight.get(key) || { count: 0, sum: 0 };
-      item.count += 1;
-      item.sum += Number(entry.price) || 0;
-      byFlight.set(key, item);
+      return [
+        flight.code,
+        flight.route,
+        String(series.length),
+        average,
+        last ? formatMoney(last.price) : "—",
+        last ? PRICE_STATUS_LABELS[last.status] || last.status : "нет цены",
+      ];
     });
+}
 
-    return [...byFlight.entries()].map(([flight, item]) => [
-      "—",
-      flight,
-      `Записей / средняя цена`,
-      `${item.count} / ${formatMoney(item.sum / item.count)}`,
-    ]);
-  }
-
-  return history.map((entry) => [
+function buildPrices(controls) {
+  return filterHistory(getPriceHistory(), controls).map((entry) => [
     entry.date,
     entry.flight || "—",
-    "Цена, ₽",
     formatMoney(entry.price),
+    PRICE_STATUS_LABELS[entry.status] || entry.status,
+    entry.comment || "—",
   ]);
+}
+
+function buildForecast(controls) {
+  const forecast = getLastForecast();
+  if (!forecast || !forecast.values || forecast.values.length === 0) return [];
+  if (controls.flight && forecast.flight !== controls.flight) return [];
+
+  const mape = forecast.mape === null || forecast.mape === undefined
+    ? "—"
+    : `${forecast.mape.toFixed(1)}%`;
+
+  return forecast.values.map((point) => [
+    forecast.flight || "—",
+    forecast.model || "—",
+    `t = ${point.t}`,
+    point.value.toFixed(1),
+    mape,
+  ]);
+}
+
+function buildReport(controls) {
+  if (controls.type === "prices") return buildPrices(controls);
+  if (controls.type === "forecast") return buildForecast(controls);
+  return buildSummary(controls);
 }
 
 export function renderReportPreview() {
   const controls = getControls();
-  if (!controls.previewBody) return;
+  if (!controls.preview) return;
 
-  currentRows = buildRows(controls.type, controls);
+  currentType = REPORTS[controls.type] ? controls.type : "summary";
+  const meta = REPORTS[currentType];
+  currentHeader = meta.headers;
+  currentRows = buildReport({ ...controls, type: currentType });
+
+  if (controls.description) {
+    controls.description.textContent = meta.description;
+  }
+
+  const thead = controls.preview.querySelector("thead");
+  const tbody = controls.preview.querySelector("tbody");
+
+  thead.innerHTML = `<tr>${currentHeader.map((title) => `<th>${title}</th>`).join("")}</tr>`;
 
   if (currentRows.length === 0) {
-    controls.previewBody.innerHTML =
-      '<tr><td colspan="4" class="hint">Нет данных за выбранный период.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${currentHeader.length}" class="hint">${
+      currentType === "forecast"
+        ? "Прогноз ещё не построен — откройте «Аналитику» и нажмите «Построить прогноз»."
+        : "Нет данных за выбранный период."
+    }</td></tr>`;
   } else {
-    controls.previewBody.innerHTML = currentRows
+    tbody.innerHTML = currentRows
       .map(
         (row) =>
-          `<tr><td>${row[0]}</td><td>${row[1]}</td><td>${row[2]}</td><td class="num">${row[3]}</td></tr>`,
+          `<tr>${row
+            .map(
+              (value, index) =>
+                `<td${index === row.length - 1 ? ' class="num"' : ""}>${value}</td>`,
+            )
+            .join("")}</tr>`,
       )
       .join("");
   }
@@ -157,27 +216,25 @@ export function downloadReport() {
     return;
   }
 
-  const format = document.getElementById("report-format")?.value || "csv";
   const stamp = new Date().toISOString().slice(0, 10);
-  const baseName = `report_${controls.type}_${stamp}`;
-  const rows = [HEADER, ...currentRows];
+  const baseName = `report_${currentType}_${stamp}`;
+  const rows = [currentHeader, ...currentRows];
 
-  if (format === "xlsx") {
-    downloadBlob(buildXlsx(rows, "Отчёт"), `${baseName}.xlsx`);
+  if (controls.format === "xlsx") {
+    downloadBlob(buildXlsx(rows, REPORTS[currentType].title), `${baseName}.xlsx`);
     alert("Отчёт сформирован");
     return;
   }
 
-  if (format === "pdf") {
-    const opened = printPdf(rows, "Отчёт СПСА");
+  if (controls.format === "pdf") {
+    const opened = printPdf(rows, REPORTS[currentType].title);
     if (!opened) {
       alert("Браузер заблокировал окно печати — разрешите всплывающие окна.");
     }
     return;
   }
 
-  const csv =
-    "\uFEFF" + rows.map((row) => row.map(escapeCsv).join(";")).join("\r\n");
+  const csv = "\uFEFF" + rows.map((row) => row.map(escapeCsv).join(";")).join("\r\n");
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8;" }), `${baseName}.csv`);
   alert("Отчёт сформирован");
 }
@@ -203,7 +260,6 @@ function fitPeriodToData() {
   if (toInput) toInput.value = isoDate(max);
 }
 
-// Если период не трогали руками, подставляем реальный диапазон данных.
 function maybeFitPeriod() {
   const from = document.getElementById("report-from");
   const to = document.getElementById("report-to");
@@ -229,18 +285,31 @@ function fillFlightOptions() {
   }
 }
 
+// Период дат нужен только отчёту по истории цен — остальным он не мешает
+function syncDateInputs() {
+  const type = document.getElementById("report-type")?.value || "summary";
+  const meta = REPORTS[type] || REPORTS.summary;
+  const disabled = !meta.usesDates;
+
+  ["report-from", "report-to"].forEach((id) => {
+    const input = document.getElementById(id);
+    if (input) input.disabled = disabled;
+  });
+}
+
 export function initReports() {
   const controls = getControls();
-  if (!controls.previewBody) return;
+  if (!controls.preview) return;
 
   fillFlightOptions();
 
   ["report-type", "report-flight", "report-from", "report-to"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("change", renderReportPreview);
+    document.getElementById(id)?.addEventListener("change", () => {
+      syncDateInputs();
+      renderReportPreview();
+    });
   });
-  document
-    .getElementById("download-report")
-    ?.addEventListener("click", downloadReport);
+  document.getElementById("download-report")?.addEventListener("click", downloadReport);
 
   const refresh = () => {
     maybeFitPeriod();
@@ -253,7 +322,9 @@ export function initReports() {
     fillFlightOptions();
     refresh();
   });
+  document.addEventListener("sales:changed", refresh);
 
+  syncDateInputs();
   maybeFitPeriod();
   renderReportPreview();
 }

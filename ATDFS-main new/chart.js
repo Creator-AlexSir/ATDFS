@@ -1,7 +1,7 @@
 // ==================== ОТРИСОВКА ГРАФИКА =====================
 const PLOT_SELECTOR = "#plot-container";
 const PLACEHOLDER_HTML =
-  '<div class="chart-placeholder"><p>Введите данные и нажмите «Построить прогноз»</p></div>';
+  '<div class="chart-placeholder"><p>Выберите рейс — история продаж загрузится автоматически</p></div>';
 
 let lastDraw = null;
 let resizeTimer = null;
@@ -28,7 +28,7 @@ function draw() {
       data: history.map((v, i) => [i, v]),
       color: "#2563c9",
       lines: { show: true, lineWidth: 2 },
-      points: { show: true, radius: 3 },
+      points: { show: false },
     });
   }
 
@@ -46,7 +46,7 @@ function draw() {
       data,
       color: "#f59e0b",
       lines: { show: true, lineWidth: 2 },
-      points: { show: true, radius: 3 },
+      points: { show: false },
     });
   }
 

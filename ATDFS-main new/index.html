@@ -67,7 +67,6 @@
             <option value="analyst">Роль: Аналитик</option>
             <option value="head">Роль: Руководитель отдела продаж</option>
             <option value="manager">Роль: Менеджер по продажам</option>
-            <option value="admin">Роль: Администратор БД</option>
           </select>
         </div>
       </aside>
@@ -77,13 +76,7 @@
         <header class="page-header">
           <div>
             <h1>Аналитика</h1>
-            <p class="subtitle">
-              Прогноз спроса и рекомендации по ценообразованию
-            </p>
           </div>
-          <button type="button" class="just-button" id="load-from-db">
-            <i class="fa-solid fa-file-import"></i> Загрузить данные рейса
-          </button>
         </header>
 
         <div class="analytics-grid">
@@ -117,55 +110,57 @@
             <div class="card-body">
               <div class="form-group">
                 <label>Выбор рейса</label>
-                <select class="form-input">
-                  <option>SU-123 (Москва — СПб)</option>
-                  <option>SU-456 (Москва — Сочи)</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label>История продаж (ряд)</label>
-                <textarea
-                  class="form-input mono"
-                  rows="2"
-                  placeholder="Запишите числа через пробел"
-                ></textarea>
-                <span class="hint"
-                  >Числа записываются через пробел. Символ «*» — рейс был
-                  распродан.</span
-                >
+                <select class="form-input" id="flight-select"></select>
               </div>
 
               <div class="form-group">
                 <label>Формула модели</label>
-                <select class="form-input mono">
-                  <option>x[t] = a0 + a1*t (Линейный тренд)</option>
-                  <option>x[t] = a0 + a1*t + a2*t^2 (Полином)</option>
+                <select class="form-input mono" id="formula-select">
+                  <option value="x[t] = a0 + a1*t (Линейный тренд)">
+                    x[t] = a0 + a1*t (Линейный тренд)
+                  </option>
+                  <option value="x[t] = a0 + a1*t + a2*t^2 (Полином 2-й степени)">
+                    x[t] = a0 + a1*t + a2*t^2 (Полином 2-й степени)
+                  </option>
+                  <option value="x[t] = a0 + a1*sqrt(t) (Степенная, √t)">
+                    x[t] = a0 + a1*sqrt(t) (Степенная, √t)
+                  </option>
+                  <option value="auto">Авто: выбрать модель с лучшей точностью</option>
                 </select>
               </div>
 
               <div class="form-row">
                 <div class="form-group">
                   <label>Горизонт (N)</label>
-                  <input type="number" class="form-input" value="10" min="1" />
+                  <input type="number" class="form-input" id="horizon-input" value="10" min="1" />
                 </div>
                 <div class="form-group">
                   <label>Вместимость</label>
-                  <input type="number" class="form-input" value="150" />
+                  <input type="number" class="form-input" id="capacity-input" value="150" />
                 </div>
               </div>
 
-              <button type="button" class="card-button">
+              <button type="button" class="card-button" id="build-button">
                 <i class="fa-solid fa-calculator"></i> Построить прогноз
               </button>
-              <button
-                type="button"
-                class="just-button"
-                id="save-series"
-                style="margin-top: 10px; width: 100%"
-              >
+              <span class="hint">
+                Ряд берётся из истории выбранного рейса. Изменения в таблице
+                ниже показываются на графике сразу, но в базу попадут только
+                после нажатия «Сохранить ряд в БД».
+              </span>
+            </div>
+          </section>
+
+          <!-- История продаж -->
+          <section class="card wide" id="series-card">
+            <div class="card-header">
+              <h2>История продаж по рейсу</h2>
+              <button type="button" class="card-button" id="save-series">
                 <i class="fa-solid fa-floppy-disk"></i> Сохранить ряд в БД
               </button>
+            </div>
+            <div class="card-body">
+              <div id="series-editor"></div>
             </div>
           </section>
 
@@ -191,6 +186,7 @@
                   </tr>
                 </tbody>
               </table>
+              <div id="model-compare" class="model-compare hidden"></div>
             </div>
           </section>
 
@@ -240,11 +236,10 @@
         <header class="page-header">
           <div>
             <h1>Рейсы</h1>
-            <p class="subtitle">Данные о рейсах</p>
           </div>
         </header>
         <!-- Форма добавления и редактирования рейса -->
-        <section class="card hidden" id="flight-form-card" data-admin-only>
+        <section class="card hidden" id="flight-form-card" data-edit-only>
           <div class="card-header">
             <h2 id="flight-form-title">Добавить рейс</h2>
           </div>
@@ -295,8 +290,7 @@
         </section>
 
         <!-- Таблица рейсов -->
-        <section class="card" id="flights-card">
-          <div class="card-header">
+        <section class="card" id="flights-card">          <div class="card-header">
             <h2>Таблица рейсов</h2>
           </div>
           <div class="card-body">
@@ -308,133 +302,30 @@
                     <th>Маршрут</th>
                     <th>Дата и время вылета</th>
                     <th>Вместимость</th>
-                    <th class="hidden" data-admin-only>Действия</th>
+                    <th>Действия</th>
                   </tr>
                 </thead>
-                <tbody id="flights-body">
-                  <tr>
-                    <td>SU-1573</td>
-                    <td>Москва — Санкт-Петербург</td>
-                    <td>15.03.2025, 08:40</td>
-                    <td>158</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1326</td>
-                    <td>Москва — Сочи</td>
-                    <td>15.03.2025, 10:15</td>
-                    <td>180</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1402</td>
-                    <td>Москва — Казань</td>
-                    <td>15.03.2025, 12:05</td>
-                    <td>164</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1188</td>
-                    <td>Санкт-Петербург — Москва</td>
-                    <td>15.03.2025, 13:30</td>
-                    <td>158</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1701</td>
-                    <td>Москва — Екатеринбург</td>
-                    <td>15.03.2025, 15:50</td>
-                    <td>176</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1245</td>
-                    <td>Москва — Новосибирск</td>
-                    <td>15.03.2025, 18:20</td>
-                    <td>186</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1610</td>
-                    <td>Москва — Калининград</td>
-                    <td>15.03.2025, 19:45</td>
-                    <td>132</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1458</td>
-                    <td>Москва — Краснодар</td>
-                    <td>16.03.2025, 06:55</td>
-                    <td>164</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1093</td>
-                    <td>Москва — Мурманск</td>
-                    <td>16.03.2025, 08:10</td>
-                    <td>120</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1732</td>
-                    <td>Москва — Владивосток</td>
-                    <td>16.03.2025, 11:35</td>
-                    <td>204</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1367</td>
-                    <td>Москва — Иркутск</td>
-                    <td>16.03.2025, 14:00</td>
-                    <td>176</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1511</td>
-                    <td>Москва — Уфа</td>
-                    <td>16.03.2025, 16:25</td>
-                    <td>158</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1289</td>
-                    <td>Москва — Самара</td>
-                    <td>16.03.2025, 17:40</td>
-                    <td>164</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1644</td>
-                    <td>Санкт-Петербург — Сочи</td>
-                    <td>16.03.2025, 19:15</td>
-                    <td>180</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1198</td>
-                    <td>Москва — Ростов-на-Дону</td>
-                    <td>17.03.2025, 07:00</td>
-                    <td>158</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1475</td>
-                    <td>Москва — Волгоград</td>
-                    <td>17.03.2025, 09:30</td>
-                    <td>132</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1573</td>
-                    <td>Москва — Санкт-Петербург</td>
-                    <td>17.03.2025, 12:40</td>
-                    <td>158</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1326</td>
-                    <td>Москва — Сочи</td>
-                    <td>17.03.2025, 14:15</td>
-                    <td>180</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1701</td>
-                    <td>Москва — Екатеринбург</td>
-                    <td>17.03.2025, 16:50</td>
-                    <td>176</td>
-                  </tr>
-                  <tr>
-                    <td>SU-1245</td>
-                    <td>Москва — Новосибирск</td>
-                    <td>17.03.2025, 18:20</td>
-                    <td>186</td>
-                  </tr>
-                </tbody>
+                <tbody id="flights-body"></tbody>
               </table>
             </div>
+          </div>
+        </section>
+
+        <!-- История продаж выбранного рейса -->
+        <section class="card hidden" id="flight-series-card">
+          <div class="card-header">
+            <h2 id="flight-series-title">История продаж</h2>
+            <div class="card-actions">
+              <button type="button" class="card-button" id="flight-series-save">
+                <i class="fa-solid fa-floppy-disk"></i> Сохранить ряд в БД
+              </button>
+              <button type="button" class="just-button" id="flight-series-close">
+                Закрыть
+              </button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="flight-series-editor"></div>
           </div>
         </section>
       </div>
@@ -444,9 +335,6 @@
         <header class="page-header">
           <div>
             <h1>Отчёты</h1>
-            <p class="subtitle">
-              Выгрузка результатов прогнозирования и корректировки цен
-            </p>
           </div>
         </header>
 
@@ -460,11 +348,11 @@
               <div class="form-group">
                 <label>Тип отчёта</label>
                 <select class="form-input" id="report-type">
-                  <option value="forecast">Прогноз спроса по рейсам</option>
-                  <option value="prices">Рекомендации по ценам</option>
-                  <option value="journal">Журнал изменения цен</option>
-                  <option value="summary">Сводный отчёт по продажам</option>
+                  <option value="summary">Сводка по рейсам и истории продаж</option>
+                  <option value="prices">История цен и изменений</option>
+                  <option value="forecast">Прогноз по выбранному рейсу</option>
                 </select>
+                <span class="hint" id="report-description"></span>
               </div>
 
               <div class="form-row">
@@ -511,26 +399,23 @@
                 <i class="fa-solid fa-file-arrow-down"></i> Сформировать и
                 скачать
               </button>
+              <span class="hint">
+                Отчёт выгружается в CSV, XLSX или PDF. Предпросмотр справа
+                показывает ровно те строки, которые попадут в файл.
+              </span>
             </div>
           </section>
 
           <!-- Предпросмотр -->
           <section class="card">
             <div class="card-header">
-              <h2>Предпросмотр</h2>
-              <span class="hint" id="report-rows-count"></span>
+              <h2>Предпросмотр отчёта</h2>
+              <span class="report-rows" id="report-rows-count"></span>
             </div>
             <div class="card-body">
-              <div class="scroll">
+              <div class="scroll report-preview">
                 <table class="data-table" id="report-preview">
-                  <thead>
-                    <tr>
-                      <th>Дата</th>
-                      <th>Рейс</th>
-                      <th>Показатель</th>
-                      <th>Значение</th>
-                    </tr>
-                  </thead>
+                  <thead></thead>
                   <tbody></tbody>
                 </table>
               </div>
@@ -545,7 +430,6 @@
         <header class="page-header">
           <div>
             <h1>Журнал действий</h1>
-            <p class="subtitle">История изменения цен</p>
           </div>
         </header>
         <!-- Таблица действий -->
@@ -563,69 +447,20 @@
                     <th>Цена</th>
                     <th>Статус</th>
                     <th>Основание</th>
-                    <th class="hidden" data-admin-only>Действия</th>
+                    <th>Действия</th>
                   </tr>
                 </thead>
-                <tbody id="journal-body">
-                  <tr>
-                    <td>15.03.2025, 09:12</td>
-                    <td>SU-1573</td>
-                    <td>12 500 ₽</td>
-                    <td>Повышена</td>
-                    <td>Прогноз спроса 85%, MAPE 4.2%</td>
-                  </tr>
-                  <tr>
-                    <td>15.03.2025, 10:40</td>
-                    <td>SU-1326</td>
-                    <td>11 800 ₽</td>
-                    <td>Повышена</td>
-                    <td>Прогноз спроса 78%, MAPE 5.1%</td>
-                  </tr>
-                  <tr>
-                    <td>15.03.2025, 12:05</td>
-                    <td>SU-1402</td>
-                    <td>9 200 ₽</td>
-                    <td>Понижена</td>
-                    <td>Прогноз спроса 42%, MAPE 6.3%</td>
-                  </tr>
-                  <tr>
-                    <td>15.03.2025, 13:30</td>
-                    <td>SU-1188</td>
-                    <td>10 500 ₽</td>
-                    <td>Без изменений</td>
-                    <td>Спрос в норме (60%), MAPE 3.8%</td>
-                  </tr>
-                  <tr>
-                    <td>15.03.2025, 15:50</td>
-                    <td>SU-1701</td>
-                    <td>14 300 ₽</td>
-                    <td>Скорректирована вручную</td>
-                    <td>Аналитик: сезонный пик, решение руководителя</td>
-                  </tr>
-                  <tr>
-                    <td>15.03.2025, 18:20</td>
-                    <td>SU-1245</td>
-                    <td>13 100 ₽</td>
-                    <td>Повышена</td>
-                    <td>Прогноз спроса 82%, MAPE 4.7%</td>
-                  </tr>
-                  <tr>
-                    <td>15.03.2025, 19:45</td>
-                    <td>SU-1610</td>
-                    <td>8 700 ₽</td>
-                    <td>Понижена</td>
-                    <td>Прогноз спроса 35%, MAPE 7.2%</td>
-                  </tr>
-                  <tr>
-                    <td>16.03.2025, 06:55</td>
-                    <td>SU-1458</td>
-                    <td>9 900 ₽</td>
-                    <td>Без изменений</td>
-                    <td>Спрос в норме (55%), MAPE 4.0%</td>
-                  </tr>
-                </tbody>
+                <tbody id="journal-body"></tbody>
               </table>
             </div>
+            <p class="role-note">
+              <b>Кто что делает.</b> Аналитик строит прогноз, редактирует
+              историю продаж и справочник рейсов, корректирует цену — в
+              основании записи будет «Скорректировано аналитиком».
+              Руководитель отдела продаж дополнительно утверждает цену —
+              «Утверждено руководителем отдела продаж». Менеджер по продажам
+              только просматривает данные, без изменений.
+            </p>
           </div>
         </section>
       </div>
@@ -635,9 +470,6 @@
         <header class="page-header">
           <div>
             <h1>Справка</h1>
-            <p class="subtitle">
-              Руководство пользователя и ответы на частые вопросы
-            </p>
           </div>
         </header>
 
@@ -701,8 +533,8 @@
                     <tr>
                       <td>Аналитик</td>
                       <td>
-                        Прогноз, график и MAPE, корректировка цены, сохранение
-                        истории продаж, отчёты и журнал
+                        Прогноз и график, выбор модели, история продаж и
+                        справочник рейсов, корректировка цены, отчёты и журнал
                       </td>
                     </tr>
                     <tr>
@@ -715,15 +547,8 @@
                     <tr>
                       <td>Менеджер по продажам</td>
                       <td>
-                        Только просмотр рейсов, прогноза и цен — без записи в
-                        базу
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Администратор БД</td>
-                      <td>
-                        Добавление, изменение и удаление рейсов, удаление
-                        записей из журнала цен
+                        Только просмотр рейсов, истории продаж, прогноза и цен —
+                        без записи в базу
                       </td>
                     </tr>
                   </tbody>
@@ -744,13 +569,19 @@
               </div>
               <div class="card-body help-text">
                 <ol>
-                  <li>Выберите рейс в блоке «Параметры прогноза».</li>
+                  <li>Выберите рейс в блоке «Параметры прогноза» — история продаж подставится автоматически.</li>
                   <li>
-                    Введите историю продаж — числа через пробел. Символ
-                    <code>*</code> означает, что рейс был распродан.
+                    Проверьте или отредактируйте историю в таблице «История
+                    продаж по рейсу»: значения можно менять по одному, добавлять
+                    и удалять периоды. График обновляется сразу, а в базу
+                    изменения попадут после кнопки «Сохранить ряд в БД».
                   </li>
-                  <li>Выберите формулу модели (линейный тренд или полином).</li>
-                  <li>Укажите горизонт прогноза (N) и вместимость рейса.</li>
+                  <li>
+                    Выберите формулу модели: линейный тренд, полином 2-й степени,
+                    степенная (√t) или «Авто» — тогда система сама выбирает
+                    модель с лучшей точностью и показывает сравнение по MAPE.
+                  </li>
+                  <li>Укажите горизонт прогноза (N) — вместимость берётся из рейса.</li>
                   <li>Нажмите «Построить прогноз».</li>
                 </ol>
                 <p>
@@ -777,6 +608,12 @@
                   вылета, вместимость. Шапка таблицы закреплена — при прокрутке
                   она остаётся на месте.
                 </p>
+                <p>
+                  Аналитик может добавить рейс, изменить его или удалить, а по
+                  кнопке «История» открыть историю продаж рейса: её можно
+                  просмотреть по страницам (удобно и для длинных рядов) и
+                  отредактировать, сохранив изменения в базу.
+                </p>
               </div>
             </section>
 
@@ -787,9 +624,12 @@
               </div>
               <div class="card-body help-text">
                 <p>
-                  В разделе «Отчёты» можно выгрузить результаты прогнозирования
-                  и корректировки цен. Выберите тип отчёта, период и формат
-                  файла, затем нажмите «Сформировать и скачать».
+                  В разделе «Отчёты» три типа: сводка по рейсам и истории
+                  продаж, история цен с обоснованиями и последний построенный
+                  прогноз. Выберите тип, при необходимости рейс и период,
+                  формат файла — CSV, XLSX или PDF — и нажмите «Сформировать и
+                  скачать». Предпросмотр справа показывает ровно те строки,
+                  которые попадут в файл.
                 </p>
               </div>
             </section>
@@ -802,9 +642,10 @@
               <div class="card-body help-text">
                 <p>
                   Журнал фиксирует все изменения цен: дату, рейс, новую цену,
-                  статус (повышена / понижена / без изменений / скорректирована
-                  вручную) и основание — прогноз спроса, MAPE или решение
-                  сотрудника.
+                  статус — «Рекомендована» (поставила система по прогнозу),
+                  «Скорректирована вручную» (решение аналитика) или «Утверждена»
+                  (решение руководителя) — и основание записи. В основании
+                  прямо указано, кто изменил цену и почему.
                 </p>
               </div>
             </section>
