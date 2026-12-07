@@ -10,6 +10,7 @@ export function createSeriesEditor(options = {}) {
     readOnly: Boolean(options.readOnly),
     onChange: options.onChange || (() => {}),
     onSave: options.onSave || null,
+    onImport: options.onImport || null,
   };
 
   const root = document.createElement("div");
@@ -22,6 +23,12 @@ export function createSeriesEditor(options = {}) {
     <div class="series-toolbar">
       <button type="button" class="just-button" data-act="add">+ Период</button>
       <button type="button" class="just-button" data-act="reset">Вернуть из БД</button>
+      ${
+        state.onImport
+          ? '<button type="button" class="just-button" data-act="import"><i class="fa-solid fa-file-arrow-up"></i> Импорт данных из файла</button>' +
+            '<input type="file" accept=".xlsx,.csv,.txt" class="visually-hidden" data-role="file">'
+          : ""
+      }
       <span class="series-toolbar-right">
         ${
           state.onSave
@@ -54,9 +61,21 @@ export function createSeriesEditor(options = {}) {
   const prevButton = root.querySelector('[data-act="prev"]');
   const nextButton = root.querySelector('[data-act="next"]');
   const saveButton = root.querySelector('[data-act="save"]');
+  const importButton = root.querySelector('[data-act="import"]');
+  const fileInput = root.querySelector('[data-role="file"]');
 
   if (saveButton && state.onSave) {
     saveButton.addEventListener("click", () => state.onSave(getSeries()));
+  }
+
+  if (importButton && fileInput && state.onImport) {
+    importButton.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      state.onImport(file);
+      fileInput.value = "";
+    });
   }
 
   function pageCount() {
@@ -113,6 +132,7 @@ export function createSeriesEditor(options = {}) {
     addButton.disabled = state.readOnly;
     resetButton.disabled = state.readOnly;
     if (saveButton) saveButton.disabled = state.readOnly;
+    if (importButton) importButton.disabled = state.readOnly;
     summary();
   }
 

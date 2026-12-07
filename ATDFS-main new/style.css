@@ -815,19 +815,17 @@ textarea.form-input {
   transform: translateX(20px);
 }
 
-/* Импорт файла в карточке добавления рейса */
-.import-block {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px dashed #e2e8f0;
-}
-
-.import-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: #475569;
-  margin-bottom: 6px;
+/* Скрытый input для импорта: кнопка оформлена своими стилями */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .series-table-wrap {

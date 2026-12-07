@@ -10,7 +10,7 @@ import {
 } from "./api.js";
 import { can } from "./auth.js";
 import { createSeriesEditor } from "./series-editor.js";
-import { initFlightImport } from "./import-flights.js";
+import { importSeriesFromFile } from "./import-data.js";
 
 let editingCode = null;
 let seriesEditor = null;
@@ -101,6 +101,24 @@ async function saveSeries(values) {
   }
 }
 
+async function importSeries(file) {
+  if (!can("editSales")) {
+    alert("У текущей роли нет прав на изменение истории продаж.");
+    return;
+  }
+
+  try {
+    const values = await importSeriesFromFile(file);
+    seriesEditor.setSeries(values);
+    alert(
+      `Загружено значений: ${values.length}.\n` +
+        "Проверьте ряд и нажмите «Сохранить ряд в БД».",
+    );
+  } catch (error) {
+    alert(`Не удалось прочитать файл: ${error.message}`);
+  }
+}
+
 export function renderFlights() {
   const tbody = document.getElementById("flights-body");
   if (!tbody) return;
@@ -176,14 +194,16 @@ export function initFlights() {
 
   const el = elements();
 
-  seriesEditor = createSeriesEditor({ onSave: (values) => saveSeries(values) });
+  seriesEditor = createSeriesEditor({
+    onSave: (values) => saveSeries(values),
+    onImport: (file) => importSeries(file),
+  });
   seriesEditor.mount(el.seriesMount);
   seriesEditor.setReadOnly(!can("editSales"));
 
   el.save?.addEventListener("click", saveFlight);
   el.cancel?.addEventListener("click", resetForm);
   el.seriesClose?.addEventListener("click", closeSeries);
-  initFlightImport();
 
   el.tbody?.addEventListener("click", (event) => {
     const seriesButton = event.target.closest("[data-series]");

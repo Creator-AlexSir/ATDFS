@@ -17,6 +17,7 @@ import {
   approvePrice,
 } from "./api.js";
 import { createSeriesEditor } from "./series-editor.js";
+import { importSeriesFromFile } from "./import-data.js";
 
 // Демо-параметры цены (базовая цена билета и допустимый коридор)
 const BASE_PRICE = 10000;
@@ -275,6 +276,27 @@ function schedulePreview(root) {
   previewTimer = setTimeout(() => updatePreview(root), 300);
 }
 
+// Импорт ряда продаж из XLSX/CSV: сразу показываем на графике
+async function importAnalyticsSeries(root, file) {
+  if (!can("editSales")) {
+    alert("У текущей роли нет прав на изменение истории продаж.");
+    return;
+  }
+
+  try {
+    const values = await importSeriesFromFile(file);
+    userChangedInput = true;
+    analyticsEditor.setSeries(values);
+    updatePreview(root);
+    alert(
+      `Загружено значений: ${values.length}.\n` +
+        "Проверьте график и нажмите «Сохранить ряд в БД», чтобы записать в базу.",
+    );
+  } catch (error) {
+    alert(`Не удалось прочитать файл: ${error.message}`);
+  }
+}
+
 function markChangedAndPreview(root) {
   userChangedInput = true;
   schedulePreview(root);
@@ -406,6 +428,7 @@ export function initAnalytics() {
   analyticsEditor = createSeriesEditor({
     onChange: () => markChangedAndPreview(root),
     onSave: (values) => saveSeriesToDb(root, values),
+    onImport: (file) => importAnalyticsSeries(root, file),
   });
   analyticsEditor.mount(mount);
   analyticsEditor.setReadOnly(!can("editSales"));

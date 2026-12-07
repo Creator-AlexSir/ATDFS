@@ -1,12 +1,4 @@
-// Импорт рейсов из XLSX/CSV: разбор файла в браузере и запись через API.
-import { createFlight } from "./api.js";
-
-const HEADER_HINTS = {
-  code: ["рейс", "код", "номер"],
-  route: ["маршрут", "направление"],
-  departure: ["дата", "вылет"],
-  capacity: ["вместим", "мест", "кресел"],
-};
+// Чтение табличных файлов (XLSX/CSV) в браузере и извлечение ряда продаж.
 
 // ------------------------------------------------------------------ CSV
 function detectSeparator(text) {
@@ -177,64 +169,6 @@ async function parseXlsx(file) {
 }
 
 // ------------------------------------------------------------------ общее
-function excelSerialToDate(serial) {
-  const ms = Math.round((Number(serial) - 25569) * 86400 * 1000);
-  return new Date(ms);
-}
-
-function toDeparture(value) {
-  if (value === undefined || value === null || value === "") return "";
-
-  if (typeof value === "number" || /^\d{5}(\.\d+)?$/.test(String(value))) {
-    const date = excelSerialToDate(Number(value));
-    const pad = (n) => String(n).padStart(2, "0");
-    return (
-      `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
-      `T${pad(date.getHours())}:${pad(date.getMinutes())}`
-    );
-  }
-
-  return String(value).trim();
-}
-
-function isHeaderRow(row) {
-  const text = row.map((cell) => String(cell).toLowerCase()).join(" ");
-  return Object.values(HEADER_HINTS)
-    .flat()
-    .some((hint) => text.includes(hint));
-}
-
-function mapRow(row, headerMap) {
-  if (headerMap) {
-    return {
-      code: row[headerMap.code],
-      route: row[headerMap.route],
-      departure: toDeparture(row[headerMap.departure]),
-      capacity: row[headerMap.capacity],
-    };
-  }
-
-  return {
-    code: row[0],
-    route: row[1],
-    departure: toDeparture(row[2]),
-    capacity: row[3],
-  };
-}
-
-function buildHeaderMap(row) {
-  const map = {};
-  row.forEach((cell, index) => {
-    const text = String(cell).toLowerCase();
-    for (const [field, hints] of Object.entries(HEADER_HINTS)) {
-      if (map[field] === undefined && hints.some((hint) => text.includes(hint))) {
-        map[field] = index;
-      }
-    }
-  });
-  return map;
-}
-
 export async function readTableFile(file) {
   const name = (file.name || "").toLowerCase();
   if (name.endsWith(".xlsx")) return parseXlsx(file);
@@ -244,69 +178,63 @@ export async function readTableFile(file) {
   throw new Error("Поддерживаются только файлы .xlsx, .csv или .txt");
 }
 
-// Импорт: строки -> вызовы API. Возвращает { added, skipped, errors }
-export async function importFlights(file) {
-  const rows = await readTableFile(file);
-  if (rows.length === 0) return { added: 0, skipped: 0, errors: ["Файл пустой"] };
+function toNumber(value) {
+  const text = String(value ?? "").trim().replace(/\s+/g, "").replace(",", ".");
+  if (text === "") return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+}
 
-  const first = rows[0];
-  const hasHeader = isHeaderRow(first);
-  const headerMap = hasHeader ? buildHeaderMap(first) : null;
-  const dataRows = hasHeader ? rows.slice(1) : rows;
+function isHeaderRow(row) {
+  const text = row.map((cell) => String(cell).toLowerCase()).join(" ");
+  return ["период", "продано", "значение", "продажи", "шт"].some((hint) => text.includes(hint));
+}
 
-  const result = { added: 0, skipped: 0, errors: [] };
+// Из таблицы достаём только ряд чисел продаж:
+// 1) две колонки «период | значение» — берём вторую;
+// 2) одна колонка/строка чисел — берём по порядку.
+export function seriesFromRows(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
 
-  for (const row of dataRows) {
-    const flight = mapRow(row, headerMap);
-    if (!String(flight.code || "").trim()) {
-      result.skipped += 1;
-      continue;
-    }
+  const dataRows = isHeaderRow(rows[0]) ? rows.slice(1) : rows;
+  const numbered = [];
 
-    try {
-      await createFlight({
-        code: flight.code,
-        route: flight.route,
-        departure: flight.departure,
-        capacity: flight.capacity,
-      });
-      result.added += 1;
-    } catch (error) {
-      result.skipped += 1;
-      if (result.errors.length < 5) {
-        result.errors.push(`${flight.code}: ${error.message}`);
-      }
+  let sequential = true;
+  for (let i = 0; i < dataRows.length; i++) {
+    const row = dataRows[i];
+    const numbers = row.map(toNumber).filter((value) => value !== null);
+
+    if (numbers.length >= 2) {
+      if (Math.round(numbers[0]) !== i + 1) sequential = false;
+      numbered.push(numbers[numbers.length - 1]);
+    } else if (numbers.length === 1) {
+      numbered.push(numbers[0]);
+      sequential = false;
     }
   }
 
-  return result;
+  if (numbered.length === 0) return [];
+
+  // Если первый столбец действительно нумерует периоды — уже взяли значения.
+  // Если чисел в строке было много «в ряд», соберём их подряд.
+  if (!sequential && dataRows.every((row) => row.map(toNumber).filter((v) => v !== null).length >= 2)) {
+    const flat = [];
+    for (const row of dataRows) {
+      row.map(toNumber).forEach((value) => {
+        if (value !== null) flat.push(value);
+      });
+    }
+    return flat;
+  }
+
+  return numbered;
 }
 
-export function initFlightImport() {
-  const input = document.getElementById("flight-import-file");
-  const button = document.getElementById("flight-import");
-  if (!input || !button) return;
-
-  button.addEventListener("click", async () => {
-    const file = input.files && input.files[0];
-    if (!file) {
-      alert("Выберите файл .xlsx или .csv");
-      return;
-    }
-
-    button.disabled = true;
-    try {
-      const result = await importFlights(file);
-      const details = result.errors.length ? `\n\nОшибки:\n${result.errors.join("\n")}` : "";
-      alert(
-        `Импорт завершён.\nДобавлено рейсов: ${result.added}\nПропущено строк: ${result.skipped}${details}`,
-      );
-      input.value = "";
-      document.dispatchEvent(new CustomEvent("flights:changed"));
-    } catch (error) {
-      alert(`Не удалось прочитать файл: ${error.message}`);
-    } finally {
-      button.disabled = false;
-    }
-  });
+export async function importSeriesFromFile(file) {
+  const rows = await readTableFile(file);
+  const series = seriesFromRows(rows).filter((value) => value >= 0);
+  if (series.length < 3) {
+    throw new Error("в файле не найдено минимум 3 числовых значения ряда");
+  }
+  return series.map((value) => Math.round(value));
 }
