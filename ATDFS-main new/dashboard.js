@@ -23,6 +23,7 @@ const BASE_PRICE = 10000;
 const MIN_PRICE = 9000;
 const MAX_PRICE = 11000;
 const AUTO_MODEL = "auto";
+const PERSIST_DELAY = 1500;
 
 // Модели тренда: формула должна быть линейна по коэффициентам (МНК)
 const MODELS = [
@@ -34,6 +35,9 @@ const MODELS = [
 let lastForecast = null;
 let analyticsEditor = null;
 let previewTimer = null;
+let persistTimer = null;
+let userChangedInput = false;
+let lastPersisted = { flight: "", price: 0 };
 
 export function getLastForecast() {
   return lastForecast;
@@ -58,14 +62,14 @@ function getElements(root) {
     formulaSelect: root.querySelector("#formula-select"),
     horizonInput: root.querySelector("#horizon-input"),
     capacityInput: root.querySelector("#capacity-input"),
-    buildButton: root.querySelector("#build-button"),
     saveButton: root.querySelector("#save-price"),
-    saveSeriesButton: root.querySelector("#save-series"),
     resultsBody: root.querySelector("#results-body"),
     compareBox: root.querySelector("#model-compare"),
     priceValue: root.querySelector("#price-value"),
     priceStatus: root.querySelector("#price-status"),
     manualPrice: root.querySelector("#manual-price"),
+    seriesToggle: root.querySelector("#series-toggle"),
+    seriesBody: root.querySelector("#series-card-body"),
   };
 }
 
@@ -105,6 +109,7 @@ function computeModel(history, model, horizon) {
   return { model, rawFormula, indices, coeffs, fitted, forecast, mape };
 }
 
+// Лучшая модель — та, у которой минимальная средняя относительная ошибка (MAPE)
 function pickModel(select, history, horizon) {
   const selected = selectedModel(select);
   if (selected) {
@@ -168,7 +173,7 @@ function renderCompare(els, results, bestKey) {
 
   els.compareBox.classList.remove("hidden");
   els.compareBox.innerHTML =
-    `<div class="compare-title">Сравнение моделей по MAPE</div>` +
+    `<div class="compare-title">Сравнение моделей по MAPE (выбрана с наименьшей ошибкой)</div>` +
     `<table class="data-table compare-table"><tbody>${rows}</tbody></table>`;
 }
 
@@ -185,7 +190,32 @@ function demandStatusText(demand, capacity) {
   return `Спрос в норме (${share}%)`;
 }
 
-// Пересчёт без записи в БД: график, коэффициенты, цена-предпросмотр
+// Рекомендованную цену пишем в журнал автоматически, но только после того,
+// как пользователь что-то изменил, и с задержкой — чтобы не писать на каждый символ
+function schedulePricePersist(result) {
+  clearTimeout(persistTimer);
+  if (!can("editPrice") || !userChangedInput || !result) return;
+
+  persistTimer = setTimeout(async () => {
+    const flight = result.flight;
+    if (lastPersisted.flight === flight && lastPersisted.price === result.price) return;
+
+    try {
+      await savePriceEntry(result.price, {
+        status: "recommended",
+        flight,
+        comment:
+          `Прогноз (${result.result.model.title})` +
+          `, MAPE ${result.result.mape === null ? "—" : result.result.mape.toFixed(1) + "%"}`,
+      });
+      lastPersisted = { flight, price: result.price };
+    } catch (error) {
+      console.warn("Не удалось сохранить рекомендованную цену:", error.message);
+    }
+  }, PERSIST_DELAY);
+}
+
+// Пересчёт без записи ряда в БД: график, коэффициенты, цена
 function updatePreview(root) {
   const els = getElements(root);
   const history = analyticsEditor ? analyticsEditor.getSeries() : [];
@@ -235,7 +265,9 @@ function updatePreview(root) {
 
   document.dispatchEvent(new CustomEvent("forecast:updated"));
 
-  return { result, demand, price, history, capacity };
+  const preview = { result, demand, price, history, capacity, flight: flightCode(els) };
+  schedulePricePersist(preview);
+  return preview;
 }
 
 function schedulePreview(root) {
@@ -243,33 +275,12 @@ function schedulePreview(root) {
   previewTimer = setTimeout(() => updatePreview(root), 300);
 }
 
-// Кнопка «Построить прогноз»: пересчёт + запись рекомендованной цены
-async function buildForecast(root) {
-  const els = getElements(root);
-  const preview = updatePreview(root);
-  if (!preview) {
-    alert("Для расчёта нужен ряд минимум из 3 значений и корректная вместимость.");
-    return;
-  }
-
-  const flight = flightCode(els);
-  if (can("editPrice")) {
-    try {
-      await savePriceEntry(preview.price, {
-        status: "recommended",
-        flight,
-        comment:
-          `Прогноз (${preview.result.model.title})` +
-          `, MAPE ${preview.result.mape === null ? "—" : preview.result.mape.toFixed(1) + "%"}`,
-      });
-    } catch (error) {
-      console.error(error);
-      alert(`Не удалось сохранить цену в БД: ${error.message}`);
-    }
-  }
+function markChangedAndPreview(root) {
+  userChangedInput = true;
+  schedulePreview(root);
 }
 
-async function saveSeriesToDb(root) {
+async function saveSeriesToDb(root, values) {
   const els = getElements(root);
   if (!analyticsEditor) return;
 
@@ -278,7 +289,7 @@ async function saveSeriesToDb(root) {
     return;
   }
 
-  const series = analyticsEditor.getSeries();
+  const series = Array.isArray(values) ? values : analyticsEditor.getSeries();
   if (series.length < 3) {
     alert("Нужно минимум 3 периода истории продаж.");
     return;
@@ -338,7 +349,7 @@ async function approveCurrentPrice(root) {
   const last = getPrices().find((entry) => entry.flight === flight);
 
   if (!last) {
-    alert(`По рейсу ${flight} нет рассчитанной цены — сначала постройте прогноз.`);
+    alert(`По рейсу ${flight} нет рассчитанной цены — сначала выберите рейс заново.`);
     return;
   }
 
@@ -372,7 +383,17 @@ function applyFlight(root) {
   const info = getFlights().find((item) => item.code === flight);
   if (info && els.capacityInput) els.capacityInput.value = info.capacity;
 
+  userChangedInput = false;
   updatePreview(root);
+}
+
+function bindSeriesToggle(root) {
+  const els = getElements(root);
+  if (!els.seriesToggle || !els.seriesBody) return;
+
+  els.seriesToggle.addEventListener("change", () => {
+    els.seriesBody.classList.toggle("hidden", !els.seriesToggle.checked);
+  });
 }
 
 export function initAnalytics() {
@@ -383,21 +404,21 @@ export function initAnalytics() {
   const mount = root.querySelector("#series-editor");
 
   analyticsEditor = createSeriesEditor({
-    onChange: () => schedulePreview(root),
+    onChange: () => markChangedAndPreview(root),
+    onSave: (values) => saveSeriesToDb(root, values),
   });
   analyticsEditor.mount(mount);
   analyticsEditor.setReadOnly(!can("editSales"));
 
   fillFlightOptions(els.flightSelect, getFlights());
   applyFlight(root);
+  bindSeriesToggle(root);
 
   els.flightSelect?.addEventListener("change", () => applyFlight(root));
-  els.formulaSelect?.addEventListener("change", () => schedulePreview(root));
-  els.horizonInput?.addEventListener("input", () => schedulePreview(root));
-  els.capacityInput?.addEventListener("input", () => schedulePreview(root));
-  els.buildButton?.addEventListener("click", () => buildForecast(root));
+  els.formulaSelect?.addEventListener("change", () => markChangedAndPreview(root));
+  els.horizonInput?.addEventListener("input", () => markChangedAndPreview(root));
+  els.capacityInput?.addEventListener("input", () => markChangedAndPreview(root));
   els.saveButton?.addEventListener("click", () => saveManualPrice(root));
-  els.saveSeriesButton?.addEventListener("click", () => saveSeriesToDb(root));
   root
     .querySelector("#approve-price")
     ?.addEventListener("click", () => approveCurrentPrice(root));

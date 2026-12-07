@@ -30,11 +30,9 @@ function applyRole() {
   const manualPrice = document.getElementById("manual-price");
   const savePrice = document.getElementById("save-price");
   const approvePrice = document.getElementById("approve-price");
-  const saveSeries = document.getElementById("save-series");
 
   if (manualPrice) manualPrice.disabled = !can("editPrice");
   if (savePrice) savePrice.disabled = !can("editPrice");
-  if (saveSeries) saveSeries.disabled = !can("editSales");
 
   if (approvePrice) approvePrice.classList.toggle("hidden", !can("approve"));
 

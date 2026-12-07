@@ -9,6 +9,7 @@ export function createSeriesEditor(options = {}) {
     page: 0,
     readOnly: Boolean(options.readOnly),
     onChange: options.onChange || (() => {}),
+    onSave: options.onSave || null,
   };
 
   const root = document.createElement("div");
@@ -21,10 +22,17 @@ export function createSeriesEditor(options = {}) {
     <div class="series-toolbar">
       <button type="button" class="just-button" data-act="add">+ Период</button>
       <button type="button" class="just-button" data-act="reset">Вернуть из БД</button>
-      <span class="series-pager">
-        <button type="button" class="just-button" data-act="prev">◀</button>
-        <span data-role="page">0 из 0</span>
-        <button type="button" class="just-button" data-act="next">▶</button>
+      <span class="series-toolbar-right">
+        ${
+          state.onSave
+            ? '<button type="button" class="card-button" data-act="save"><i class="fa-solid fa-floppy-disk"></i> Сохранить ряд в БД</button>'
+            : ""
+        }
+        <span class="series-pager">
+          <button type="button" class="just-button" data-act="prev">◀</button>
+          <span data-role="page">0 из 0</span>
+          <button type="button" class="just-button" data-act="next">▶</button>
+        </span>
       </span>
     </div>
     <div class="scroll series-table-wrap">
@@ -45,6 +53,11 @@ export function createSeriesEditor(options = {}) {
   const resetButton = root.querySelector('[data-act="reset"]');
   const prevButton = root.querySelector('[data-act="prev"]');
   const nextButton = root.querySelector('[data-act="next"]');
+  const saveButton = root.querySelector('[data-act="save"]');
+
+  if (saveButton && state.onSave) {
+    saveButton.addEventListener("click", () => state.onSave(getSeries()));
+  }
 
   function pageCount() {
     return Math.max(1, Math.ceil(state.values.length / PAGE_SIZE));
@@ -99,6 +112,7 @@ export function createSeriesEditor(options = {}) {
     nextButton.disabled = state.page >= pageCount() - 1;
     addButton.disabled = state.readOnly;
     resetButton.disabled = state.readOnly;
+    if (saveButton) saveButton.disabled = state.readOnly;
     summary();
   }
 

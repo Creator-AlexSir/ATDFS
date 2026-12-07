@@ -10,6 +10,7 @@ import {
 } from "./api.js";
 import { can } from "./auth.js";
 import { createSeriesEditor } from "./series-editor.js";
+import { initFlightImport } from "./import-flights.js";
 
 let editingCode = null;
 let seriesEditor = null;
@@ -27,7 +28,6 @@ function elements() {
     tbody: document.getElementById("flights-body"),
     seriesCard: document.getElementById("flight-series-card"),
     seriesTitle: document.getElementById("flight-series-title"),
-    seriesSave: document.getElementById("flight-series-save"),
     seriesClose: document.getElementById("flight-series-close"),
     seriesMount: document.getElementById("flight-series-editor"),
   };
@@ -77,7 +77,7 @@ function closeSeries() {
   el.seriesCard?.classList.add("hidden");
 }
 
-async function saveSeries() {
+async function saveSeries(values) {
   if (!seriesCode) return;
 
   if (!can("editSales")) {
@@ -85,15 +85,15 @@ async function saveSeries() {
     return;
   }
 
-  const values = seriesEditor.getSeries();
-  if (values.length < 3) {
+  const series = Array.isArray(values) ? values : seriesEditor.getSeries();
+  if (series.length < 3) {
     alert("Нужно минимум 3 периода истории продаж.");
     return;
   }
 
   try {
-    await saveSalesSeries(seriesCode, values);
-    seriesEditor.setSeries(values, { silent: true });
+    await saveSalesSeries(seriesCode, series);
+    seriesEditor.setSeries(series, { silent: true });
     alert(`История продаж рейса ${seriesCode} сохранена в БД.`);
     document.dispatchEvent(new CustomEvent("sales:changed"));
   } catch (error) {
@@ -176,14 +176,14 @@ export function initFlights() {
 
   const el = elements();
 
-  seriesEditor = createSeriesEditor({});
+  seriesEditor = createSeriesEditor({ onSave: (values) => saveSeries(values) });
   seriesEditor.mount(el.seriesMount);
   seriesEditor.setReadOnly(!can("editSales"));
 
   el.save?.addEventListener("click", saveFlight);
   el.cancel?.addEventListener("click", resetForm);
-  el.seriesSave?.addEventListener("click", saveSeries);
   el.seriesClose?.addEventListener("click", closeSeries);
+  initFlightImport();
 
   el.tbody?.addEventListener("click", (event) => {
     const seriesButton = event.target.closest("[data-series]");
